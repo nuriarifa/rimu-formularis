@@ -40,11 +40,21 @@
         <div id="solLlista">${SOLS.length ? "" : `<p class="meta" style="margin:0">${L("No n'hi ha cap de pendent.", "No hay ninguna pendiente.")}</p>`}</div>
         <div id="benvinguda" class="amagat"></div>
       </div>
+      <div id="anualLlista"></div>
       <div id="agLlista"></div>
       <p class="ajuda">${L("Cada agència només té les apps que hi surten activades. <b>Mes de prova</b>: pot crear coses fins a la data; després només pot mirar. <b>Activa</b> o un pla: sense data de final. <b>Donar de baixa</b>: ja no hi entra, però les dades es conserven. A Anonta, el pla decideix la marca: <b>Bàsic</b> amb la marca Anonta; <b>Prova</b> i <b>Prèmium</b> amb el logo de l'agència. Al costat de cada pla hi surt el preu que li toca: d'agent sense IVA, o de fora amb IVA inclòs. A cada agència tries si veu els preus d'agent o els de fora (els de la web, amb IVA inclòs).",
         "Cada agencia solo tiene las apps que salen activadas. <b>Mes de prueba</b>: puede crear cosas hasta la fecha; después solo puede mirar. <b>Activa</b> o un plan: sin fecha de final. <b>Dar de baja</b>: ya no entra, pero los datos se conservan. En Anonta, el plan decide la marca: <b>Básico</b> con la marca Anonta; <b>Prueba</b> y <b>Prémium</b> con el logo de la agencia. Junto a cada plan sale el precio que le corresponde: de agente sin IVA, o de fuera con IVA incluido. En cada agencia eliges si ve los precios de agente o los de fuera (los de la web, con IVA incluido).")}</p>`;
-    pintaSols(); pintaAgs();
+    pintaSols(); pintaAgs(); pintaAnuals();
   };
+
+  // Agències que han demanat passar alguna app al pla anual
+  function pintaAnuals(){
+    const ll = AGS.flatMap(a => (a.demana_anual || []).map(k => ({ a, k })));
+    $("anualLlista").innerHTML = ll.length ? `<div class="targeta"><h2>📅 ${L("Volen passar al pla anual", "Quieren pasar al plan anual")}</h2>
+      ${ll.map(({ a, k }) => `<div class="doc" style="flex-wrap:wrap"><div class="n"><b>${esc(a.nom)}</b><span class="meta">${NOM_APP()[k]}</span></div></div>`).join("")}
+      <p class="meta" style="margin:8px 0 0">${L("Quan t'hagin pagat l'any, posa-hi «Anual» i la data de renovació a la seva fitxa, aquí sota. La petició desapareix sola.",
+        "Cuando te hayan pagado el año, pon «Anual» y la fecha de renovación en su ficha, aquí abajo. La petición desaparece sola.")}</p></div>` : "";
+  }
 
   function pintaSols(){
     if(!SOLS.length) return;
@@ -86,7 +96,23 @@
       ${estatTxt}
       <select data-ag="${esc(a.id)}" data-app="${k}" data-abans="${actual}" style="width:auto">${opcions}</select>
       ${enProva ? `<button class="mini" type="button" data-mes30="${esc(a.id)}" data-app="${k}" data-fins="${x.prova_fins}">+30 ${L("dies", "días")}</button>` : ""}
+      ${x.actiu && !enProva ? filaPeriode(a, k, x) : ""}
     </div>`;
+  }
+
+  // Mensual o anual, i quan li toca pagar o renovar
+  function filaPeriode(a, k, x){
+    const anual = x.periode === "anual", dies = x.renova ? diesFins(x.renova) : null;
+    const avisRen = x.renova == null ? "" : dies < 0 ? `<span class="xip coral">⚠️ ${L("Venciment passat", "Vencimiento pasado")}</span>`
+      : dies <= 15 ? `<span class="xip coral">⏳ ${L(`Queden ${dies} dies`, `Quedan ${dies} días`)}</span>` : "";
+    const demana = (a.demana_anual || []).includes(k) ? `<span class="xip coral">📅 ${L("Vol passar a anual", "Quiere pasar a anual")}</span>` : "";
+    return `<div class="fila" style="flex-basis:100%;gap:8px;align-items:center;margin-top:4px">
+      <select data-per="${esc(a.id)}" data-app="${k}" style="width:auto">
+        <option value="mensual"${anual ? "" : " selected"}>${L("Paga cada mes", "Paga cada mes")}</option>
+        <option value="anual"${anual ? " selected" : ""}>📅 ${L("Paga l'any (10 mesos)", "Paga el año (10 meses)")}</option></select>
+      <label class="meta" style="display:flex;gap:6px;align-items:center;margin:0">${anual ? L("Renova el", "Renueva el") : L("Pròxim pagament", "Próximo pago")}
+        <input type="date" data-ren="${esc(a.id)}" data-app="${k}" value="${esc(x.renova || "")}" style="width:auto"></label>
+      ${avisRen}${demana}</div>`;
   }
 
   function pintaAgs(){
@@ -126,6 +152,23 @@
       avis(nou === "cap" ? L("Donada de baixa", "Dada de baja") : L("Canviat ✓", "Cambiado ✓"));
       vistaAgencies();
     });
+    const desaPeriode = async (agId, k) => {
+      const per = $("agLlista").querySelector(`select[data-per="${CSS.escape(agId)}"][data-app="${k}"]`);
+      const ren = $("agLlista").querySelector(`input[data-ren="${CSS.escape(agId)}"][data-app="${k}"]`);
+      let data = ren.value || null;
+      const a = AGS.find(x => x.id === agId), abans = a[k] || {};
+      // En passar a anual sense data, proposa la renovació d'aquí a un any
+      if(per.value === "anual" && abans.periode !== "anual" && !data){
+        const d = new Date(); d.setFullYear(d.getFullYear() + 1);
+        data = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+      }
+      const { error } = await sb.rpc("ag_canviar_periode", { p_agencia: agId, p_app: k, p_periode: per.value, p_renova: data });
+      if(error) return avis(errMsg(error), true);
+      avis(per.value === "anual" ? L("Pla anual desat ✓", "Plan anual guardado ✓") : L("Desat ✓", "Guardado ✓"));
+      vistaAgencies();
+    };
+    $("agLlista").querySelectorAll("select[data-per]").forEach(sel => sel.onchange = () => desaPeriode(sel.dataset.per, sel.dataset.app));
+    $("agLlista").querySelectorAll("input[data-ren]").forEach(inp => inp.onchange = () => desaPeriode(inp.dataset.ren, inp.dataset.app));
     $("agLlista").querySelectorAll("[data-mes30]").forEach(b => b.onclick = async () => {
       const avui = AN.avui(), base = new Date(((b.dataset.fins && b.dataset.fins > avui) ? b.dataset.fins : avui) + "T12:00:00");
       base.setDate(base.getDate() + 30);

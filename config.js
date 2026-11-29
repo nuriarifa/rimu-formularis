@@ -51,7 +51,8 @@ window.aplicarMarca = function(ag){
 window.TARIFES = {
   agent: { formularis: 5, anonta: { basic: 20, premium: 25 }, itineraris: { basic: 10, premium: 15 } },
   web:   { formularis: 9, anonta: { basic: 29, premium: 39 }, itineraris: { basic: 15, premium: 22 } },
-  descomptePack: 10   // % de descompte si contracten les 3 apps
+  descomptePack: 10,  // % de descompte si contracten les 3 apps
+  mesosAny: 10        // pla anual: es paga com 10 mesos (2 de regal)
 };
 (function(){
   const CLAU = "anonta_tarifa";

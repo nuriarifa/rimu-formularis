@@ -13,6 +13,7 @@
     if(nom !== "an_perfil") return rpc0(nom, args);
     const [r, c] = await Promise.all([rpc0("an_perfil"), rpc0("ag_perfil")]);
     A.apps = c.data ? c.data.apps : {}; A.pendents = c.data ? c.data.pendents : [];
+    A.demanaAnual = (c.data && c.data.demana_anual) || []; A.tarifa = (c.data && c.data.agencia && c.data.agencia.tarifa) || "web";
     A.nomesApps = !r.data && !!c.data;
     return A.nomesApps ? { data: c.data, error: null } : r;
   };
@@ -136,6 +137,7 @@
           pendent: `<span class="xip blau">⌛ ${L("Sol·licitud enviada", "Solicitud enviada")}</span>`,
           no: ""
         }[e];
+        const pla = e === "activa" ? blocPla(k, x) : "";
         const boto = (e === "activa" || e === "prova" || e === "acabada")
           ? `<a class="boto petit" href="${a.url}">${L("Obrir", "Abrir")} →</a>`
           : e === "pendent"
@@ -145,12 +147,62 @@
           <div class="fila entre" style="align-items:flex-start;gap:10px">
             <h2 style="margin:0">${a.ico} ${esc(a.nom)}</h2>${xip}</div>
           <p style="margin:8px 0 12px">${esc(a.desc)}</p>
+          ${pla}
           ${boto}
         </div>`;
       }).join("")}
-      <p class="ajuda">${L("Per contractar una app o canviar de pla, escriu-nos a", "Para contratar una app o cambiar de plan, escríbenos a")} <a href="mailto:admin@rimuviatges.com">admin@rimuviatges.com</a>.</p>`;
+      <p class="ajuda">${L("Amb el pla anual pagues 10 mesos i en tens 12. Si tens les tres apps, també tens el descompte del pack. Per contractar una app o canviar de pla, escriu-nos a", "Con el plan anual pagas 10 meses y tienes 12. Si tienes las tres apps, también tienes el descuento del pack. Para contratar una app o cambiar de plan, escríbenos a")} <a href="mailto:admin@rimuviatges.com">admin@rimuviatges.com</a>.</p>`;
     pantalla.querySelectorAll("[data-demana]").forEach(b => b.onclick = () => demanar(b.dataset.demana, b));
+    pantalla.querySelectorAll("[data-anual]").forEach(b => b.onclick = () => demanarAnual(b.dataset.anual, b));
+    pantalla.querySelectorAll("[data-noanual]").forEach(b => b.onclick = async () => {
+      const { error } = await sb.rpc("ag_cancela_anual", { p_app: b.dataset.noanual });
+      if(error) return avis(errMsg(error), true);
+      A.demanaAnual = (A.demanaAnual || []).filter(x => x !== b.dataset.noanual);
+      avis(L("Sol·licitud anul·lada", "Solicitud anulada")); vistaApps();
+    });
   };
+
+  // ---- Pla mensual o anual ----
+  const MESOS = () => (window.TARIFES && TARIFES.mesosAny) || 10;
+  const eur = n => (Math.round(n * 100) / 100).toLocaleString(LANG === "es" ? "es-ES" : "ca-ES", { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }) + " €";
+  const ivaTxt = () => A.tarifa === "agent" ? L(" + IVA", " + IVA") : L(" IVA inclòs", " IVA incluido");
+  function preuMes(k, x){
+    if(!window.TARIFES) return null;
+    const T = TARIFES[A.tarifa === "agent" ? "agent" : "web"];
+    const base = k === "anonta" ? T.anonta[x.pla === "basic" ? "basic" : "premium"]
+      : k === "itineraris" ? T.itineraris[x.ia ? "premium" : "basic"] : T.formularis;
+    // Amb les tres apps contractades (sense prova), descompte del pack
+    const pack = ["anonta", "formularis", "itineraris"].every(a => estatApp(a) === "activa");
+    return pack ? base * (1 - (TARIFES.descomptePack || 0) / 100) : base;
+  }
+  function blocPla(k, x){
+    if(A.agencia && A.agencia.id === "rimu") return "";
+    const m = preuMes(k, x);
+    if(x.periode === "anual") return `<p class="meta" style="margin:0 0 12px">📅 <b>${L("Pla anual", "Plan anual")}</b>${m != null ? ` · ${eur(m * MESOS())}${L("/any", "/año")}${ivaTxt()}` : ""}${x.renova ? ` · ${L("renova el", "se renueva el")} ${dataCurta(x.renova)}` : ""}</p>`;
+    const linia = `<p class="meta" style="margin:0 0 8px">${L("Pla mensual", "Plan mensual")}${m != null ? ` · ${eur(m)}${L("/mes", "/mes")}${ivaTxt()}` : ""}${x.renova ? ` · ${L("pròxim pagament", "próximo pago")} ${dataCurta(x.renova)}` : ""}</p>`;
+    if((A.demanaAnual || []).includes(k)) return linia + `<p class="meta" style="margin:0 0 12px"><span class="xip blau">⌛ ${L("Has demanat passar al pla anual", "Has pedido pasar al plan anual")}</span>
+      <button class="mini" type="button" data-noanual="${k}">${L("Anul·lar", "Anular")}</button></p>`;
+    return linia + `<button class="boto sec petit" type="button" data-anual="${k}" style="margin:0 0 12px">📅 ${m != null
+      ? L(`Passar al pla anual: ${eur(m * MESOS())}/any (2 mesos gratis)`, `Pasar al plan anual: ${eur(m * MESOS())}/año (2 meses gratis)`)
+      : L("Passar al pla anual (2 mesos gratis)", "Pasar al plan anual (2 meses gratis)")}</button>`;
+  }
+  async function demanarAnual(k, boto){
+    const nom = APPS()[k].nom, x = (A.apps || {})[k] || {}, m = preuMes(k, x);
+    const preu = m != null ? ` (${eur(m * MESOS())}${ivaTxt()})` : "";
+    if(!confirm(L(`Vols passar «${nom}» al pla anual${preu}? Pagues 10 mesos i en tens 12.\n\nEs paga per avançat i no es retorna si et dones de baixa abans; el pots fer servir fins que s'acabi l'any. Et contactarem per fer el pagament.`,
+                  `¿Quieres pasar «${nom}» al plan anual${preu}? Pagas 10 meses y tienes 12.\n\nSe paga por adelantado y no se devuelve si te das de baja antes; puedes usarlo hasta que termine el año. Te contactaremos para hacer el pago.`))) return;
+    boto.disabled = true;
+    const { error } = await sb.rpc("ag_demanar_anual", { p_app: k });
+    if(error && !/JA_ANUAL/.test(error.message)){ boto.disabled = false; return avis(errMsg(error), true); }
+    A.demanaAnual = [...new Set([...(A.demanaAnual || []), k])];
+    fetch("https://formsubmit.co/ajax/admin@rimuviatges.com", {
+      method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ _subject: `Pla anual: ${A.agencia.nom} vol passar ${nom} a anual`, _template: "table", _captcha: "false",
+        "Agència": A.agencia.nom, "Correu": A.email, "App": nom, "Preu anual": m != null ? eur(m * MESOS()) + ivaTxt() : "", "Panell": new URL("admin.html#agencies", location.href).href })
+    }).catch(() => {});
+    avis(L("Sol·licitud enviada ✓ Et contactarem per fer el pagament.", "Solicitud enviada ✓ Te contactaremos para hacer el pago."));
+    vistaApps();
+  }
 
   async function demanar(k, boto){
     const nom = APPS()[k].nom;
