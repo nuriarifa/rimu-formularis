@@ -1,8 +1,14 @@
-// Si a la llista no hi ha cap viatge, mostra amb quin correu s'ha entrat i un botó per tancar la sessió.
-// Evita la confusió quan el mòbil o l'ordinador ja tenia obert un altre compte (per exemple, el de l'agència).
+// Protegeix la llista de viatges:
+//  - Si ningú ha entrat (per exemple, quan Chrome avisa que l'app es pot instal·lar), es manté la pantalla d'entrar.
+//  - Si s'ha entrat però no hi ha cap viatge, mostra amb quin correu i un botó per tancar la sessió
+//    (passa quan el mòbil o l'ordinador ja tenia obert un altre compte, per exemple el de l'agència).
 (function(){
   const base = pantallaLlista;
   pantallaLlista = function(){
+    if(document.getElementById("menu").classList.contains("amagat")){
+      if(!document.getElementById("fLogin")) pantallaLogin();
+      return;
+    }
     base();
     if(S.viatges.length || !S.email) return;
     const es = S.idioma === "es";
