@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pagament amb targeta · Exemple</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="icona-anonta.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../estil.css">
+<style>body{display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#F7F9FC;padding:20px}.caixa{max-width:420px;background:#fff;border:1px solid #DDE5EC;border-radius:18px;padding:26px;text-align:center}</style>
+</head>
+<body>
+<div class="caixa">
+  <div style="font-size:44px">💳</div>
+  <h2 id="t"></h2>
+  <p id="p" class="meta"></p>
+  <button class="boto" type="button" onclick="window.close()" id="b"></button>
+</div>
+<script>
+  // Pàgina d'exemple del demo: a la vida real, aquí s'obre el TPV virtual del banc o Stripe amb l'enllaç que posa l'agència
+  const es = /^es/.test(localStorage.getItem("anonta-demo-idioma") || localStorage.getItem("anonta-idioma") || "");
+  document.getElementById("t").textContent = es ? "Pago con tarjeta (ejemplo)" : "Pagament amb targeta (exemple)";
+  document.getElementById("p").textContent = es
+    ? "Esto es una demostración. Con Anonta, aquí se abre la página de pago segura de tu banco o de Stripe, con el importe exacto que has indicado."
+    : "Això és una demostració. Amb Anonta, aquí s'obre la pàgina de pagament segura del teu banc o de Stripe, amb l'import exacte que has indicat.";
+  document.getElementById("b").textContent = es ? "Volver" : "Torna";
+</script>
+</body>
+</html>

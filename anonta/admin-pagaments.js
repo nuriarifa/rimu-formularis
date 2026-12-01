@@ -3,13 +3,13 @@
 //  - A cada viatge: el concepte que el client ha de posar a la transferència i al Bizum.
 //  - A cada pagament: l'enllaç de pagament amb targeta (opcional) i l'avís quan el client diu que ja ha pagat.
 //  - 🔗 Pagaments «a compte» que el client ha demanat amb targeta: falta enganxar-hi l'enllaç.
+//  - Tot això és del pla Prèmium (i del mes de prova); amb el Bàsic surt l'avís per canviar de pla.
 (function(){
   let DADES = null; // { titular, iban, bizum } de l'agència
   // A la llista de pagaments, el concepte a dalt i els detalls a sota (perquè no es tallin al mòbil)
   document.head.insertAdjacentHTML("beforeend", `<style>#llistaPag details.el > summary{flex-wrap:wrap;row-gap:2px}#llistaPag details.el > summary .n{flex-basis:100%}</style>`);
 
   async function carregaDades(){
-    if(DEMO){ DADES = DADES || { titular: "Agència d'exemple", iban: "ES00 0000 0000 0000 0000 0000", bizum: "600 000 000" }; return DADES; }
     const { data } = await sb.rpc("an_dades_pagament");
     DADES = data || {};
     return DADES;
@@ -36,10 +36,8 @@
         const tit = m.querySelector("#dpTit").value.trim(), iban = m.querySelector("#dpIban").value.replace(/\s/g, "").toUpperCase(), biz = m.querySelector("#dpBiz").value.trim();
         if(iban && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)){ m.querySelector("#dpErr").textContent = L("Revisa l'IBAN: ha de començar per ES i els números.", "Revisa el IBAN: debe empezar por ES y los números."); return; }
         if(iban && !tit){ m.querySelector("#dpErr").textContent = L("Posa també el titular del compte.", "Pon también el titular de la cuenta."); return; }
-        if(!DEMO){
-          const { error } = await sb.rpc("an_desa_dades_pagament", { p_titular: tit, p_iban: iban, p_bizum: biz });
-          if(error){ m.querySelector("#dpErr").textContent = errMsg(error); return; }
-        }
+        const { error } = await sb.rpc("an_desa_dades_pagament", { p_titular: tit, p_iban: iban, p_bizum: biz });
+        if(error){ m.querySelector("#dpErr").textContent = errMsg(error); return; }
         DADES = { titular: tit || null, iban: iban || null, bizum: biz || null };
         tancarModal(); avis(L("Desat ✓", "Guardado ✓")); enDesar && enDesar();
       };
@@ -56,6 +54,7 @@
     const pagat = (pags || []).filter(p => p.data_pagament).reduce((a, p) => a + Number(p.import || 0), 0);
     const total = v.import_total == null ? null : Number(v.import_total);
     const maneres = [dades.iban && "🏦 " + L("Transferència", "Transferencia"), dades.bizum && "📱 Bizum"].filter(Boolean);
+    const premium = teIA(); // pla Prèmium o mes de prova
     cont.innerHTML = `
       <div class="targeta">
         <div class="kv">
@@ -65,6 +64,8 @@
           <div><dt>${L("El client ho veu?", "¿Lo ve el cliente?")}</dt><dd>${v.mostrar_pagaments ? L("Sí, només els titulars", "Sí, solo los titulares") : "No"}</dd></div>
         </div>
       </div>
+      ${!premium ? `<div class="targeta"><div><b>💳 ${L("Cobraments des de l'app", "Cobros desde la app")}</b><div class="meta">${L(`Amb el pla <b>Prèmium</b> (${PREU.premium} €/mes + IVA) els clients veuen com pagar cada import (transferència, Bizum o targeta), poden pagar una altra quantitat i t'avisen quan han pagat. Escriu-nos a admin@rimuviatges.com per canviar de pla.`,
+        `Con el plan <b>Prémium</b> (${PREU.premium} €/mes + IVA) los clientes ven cómo pagar cada importe (transferencia, Bizum o tarjeta), pueden pagar otra cantidad y te avisan cuando han pagado. Escríbenos a admin@rimuviatges.com para cambiar de plan.`)}</div></div></div>` : `
       <div class="targeta">
         <h2 style="margin-top:0">💳 ${L("Com poden pagar els clients", "Cómo pueden pagar los clientes")}</h2>
         <p style="margin:0 0 8px">${maneres.length ? maneres.map(x => `<span class="xip blau">${x}</span>`).join(" ") + ` <span class="xip">💳 ${L("Targeta: enllaç a cada pagament", "Tarjeta: enlace en cada pago")}</span>`
@@ -74,17 +75,17 @@
           <div class="fila" style="margin:0"><input id="vConcPag" maxlength="140" value="${esc(v.concepte_pagament || "")}" placeholder="${esc(conceptePerDefecte(v) || L("Ex.: NIL-2027 Daniel Carreras", "Ej.: NIL-2027 Daniel Carreras"))}" style="flex:1">
           <button class="boto petit" type="button" id="bConcPag">${L("Desa", "Guardar")}</button></div>
           <div class="ajuda">${L("Si el deixes en blanc, el client veurà el que surt en gris (referència i nom del titular).", "Si lo dejas en blanco, el cliente verá lo que sale en gris (referencia y nombre del titular).")}</div></div>
-      </div>
+      </div>`}
       <div id="llistaPag"></div>`;
+    if(premium){
     $("bDadesPag").onclick = () => editaDades(() => subPagaments(cont, v));
     $("bConcPag").onclick = async () => {
       const val = $("vConcPag").value.trim() || null;
-      if(!DEMO){
-        const { error } = await sb.from("an_viatges").update({ concepte_pagament: val }).eq("id", v.id);
-        if(error) return avis(errMsg(error), true);
-      }
+      const { error } = await sb.from("an_viatges").update({ concepte_pagament: val }).eq("id", v.id);
+      if(error) return avis(errMsg(error), true);
       v.concepte_pagament = val; avis(L("Desat ✓", "Guardado ✓"));
     };
+    }
     seccio($("llistaPag"), {
       titol: L("Pagaments i venciments", "Pagos y vencimientos"), taula: "an_pagaments", pare: { viatge_id: v.id }, viatge: v,
       ordenar: [["data_venciment", true], ["created_at", true]],
@@ -95,8 +96,8 @@
         { k: "concepte", l: L("Concepte", "Concepto") + " *", req: true, ph: L("Ex.: Paga i senyal", "Ej.: Paga y señal") },
         { k: "import", l: L("Import (€)", "Importe (€)") + " *", t: "num", req: true },
         { k: "data_venciment", l: L("Data límit", "Fecha límite"), t: "date" },
-        { k: "enllac_targeta", l: L("Enllaç de pagament amb targeta (opcional)", "Enlace de pago con tarjeta (opcional)"), ph: "https://…", ample: true,
-          ajuda: L("L'enllaç del TPV virtual o de Stripe per a aquest import. Si el poses, el client veurà el botó «Paga amb targeta» (i, si l'havia demanat ell, li arriba un avís).", "El enlace del TPV virtual o de Stripe para este importe. Si lo pones, el cliente verá el botón «Pagar con tarjeta» (y, si lo había pedido él, le llega un aviso).") },
+        ...(!premium ? [] : [{ k: "enllac_targeta", l: L("Enllaç de pagament amb targeta (opcional)", "Enlace de pago con tarjeta (opcional)"), ph: "https://…", ample: true,
+          ajuda: L("L'enllaç del TPV virtual o de Stripe per a aquest import. Si el poses, el client veurà el botó «Paga amb targeta» (i, si l'havia demanat ell, li arriba un avís).", "El enlace del TPV virtual o de Stripe para este importe. Si lo pones, el cliente verá el botón «Pagar con tarjeta» (y, si lo había pedido él, le llega un aviso).") }]),
         { k: "data_pagament", l: L("Data en què s'ha pagat", "Fecha en que se ha pagado"), t: "date", ajuda: L("Buida = pendent de pagar. Si el client t'avisa que ja ha pagat (🔔), comprova-ho i posa-hi la data.", "Vacía = pendiente de pagar. Si el cliente te avisa de que ya ha pagado (🔔), compruébalo y pon la fecha.") }
       ],
       resum: p => `${p.data_pagament ? "✅" : p.avis_pagat_at ? "🔔" : p.demana_enllac && !p.enllac_targeta ? "🔗" : "⏳"} ${p.concepte || L("(sense concepte)", "(sin concepto)")}`,
