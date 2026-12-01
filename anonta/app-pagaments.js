@@ -2,6 +2,7 @@
 //  Transferència (titular, IBAN, concepte), Bizum (número, concepte) i targeta (enllaç del pagament).
 //  «Ja he pagat» avisa l'agència amb un missatge al xat.
 //  «Pagar una altra quantitat»: per transferència/Bizum (crea un pagament a compte) o demanant un enllaç de targeta.
+//  Només amb el pla Prèmium (o el mes de prova): amb el Bàsic el servidor no retorna les maneres de pagar i no surt cap botó.
 (function(){
   const es = () => S.idioma === "es";
   const X = (ca, e) => es() ? e : ca;
@@ -163,11 +164,11 @@
       const files = [...cos.querySelectorAll(".targeta")].find(t => t.querySelector("h2")?.textContent.startsWith("⏳"))?.querySelectorAll(".pag");
       if(!files || files.length !== pend.length) return;
       pend.forEach((p, i) => {
-        const hiHa = m?.iban || m?.bizum || p.enllac_targeta;
+        const hiHa = !!m && (m.iban || m.bizum || p.enllac_targeta); // pla Bàsic: m és null i no surt res
         const fila = files[i];
         const pinta = () => {
           fila.nextElementSibling?.classList.contains("pag-accio") && fila.nextElementSibling.remove();
-          if(!hiHa && !p.avis_pagat_at && !p.demana_enllac) return;
+          if(!m || (!hiHa && !p.avis_pagat_at && !p.demana_enllac)) return;
           fila.insertAdjacentHTML("afterend", `<div class="pag-accio" style="padding:0 0 10px">
             ${p.avis_pagat_at ? `<span class="xip verd">✅ ${esc(X("Has avisat que ja has pagat", "Has avisado de que ya has pagado"))}</span> ` : ""}
             ${p.demana_enllac && !p.enllac_targeta && !p.avis_pagat_at ? `<span class="xip blau">🔗 ${esc(X("Esperant l'enllaç de l'agència", "Esperando el enlace de la agencia"))}</span> ` : ""}
