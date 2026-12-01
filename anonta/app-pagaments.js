@@ -7,6 +7,8 @@
   const X = (ca, e) => es() ? e : ca;
   const METODES = {}; // per viatge
   const ibanBonic = s => String(s || "").replace(/\s/g, "").replace(/(.{4})/g, "$1 ").trim();
+  // Si qui mira és l'agència (previsualització), no s'envia cap avís
+  const notaAgencia = () => `<p class="avis">👁️ ${esc(X("Ho estàs mirant com a agència: aquí el client podrà avisar-vos. Des del teu compte no s'envia res.", "Lo estás viendo como agencia: aquí el cliente podrá avisaros. Desde tu cuenta no se envía nada."))}</p>`;
 
   async function metodes(viatgeId){
     if(viatgeId in METODES) return METODES[viatgeId];
@@ -68,6 +70,7 @@
     const b = f.querySelector("#bJaPagat");
     if(b) b.onclick = () => {
       const caixa = f.querySelector("#pagAvis");
+      if(m?.agencia){ caixa.innerHTML = notaAgencia(); return; }
       caixa.innerHTML = `<p class="meta" style="margin:0 0 8px">${esc(X("Com has pagat?", "¿Cómo has pagado?"))}</p>
         <div class="fila" style="flex-wrap:wrap">${opcions.map(([k, tit]) => `<button class="boto sec" type="button" data-met="${k}">${tit}</button>`).join("")}</div>
         <div class="error" id="pagErr"></div>`;
@@ -128,6 +131,7 @@
     inp.focus();
     const envia = async (accio, metode) => {
       const n = valor();
+      if(m?.agencia){ f.querySelector("#aqFet").innerHTML = notaAgencia(); return; }
       f.querySelectorAll("#aqCos button").forEach(x => x.disabled = true);
       const { error } = await sb.rpc("an_pagament_client", { p_viatge: v.id, p_import: n, p_accio: accio, p_metode: metode || null, p_idioma: S.idioma });
       if(error){

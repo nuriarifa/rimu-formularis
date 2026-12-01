@@ -103,7 +103,7 @@
     }
   }catch{}
   if(!location.hash) history.replaceState(null, "", "#viatge/" + P.id);
-  for(const f of ["app.js", "app-serveis.js"]){
+  for(const f of ["app.js", "app-serveis.js", "app-pagaments.js"]){
     await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = f; s.onload = ok; s.onerror = ko; document.body.appendChild(s); });
   }
 })();
