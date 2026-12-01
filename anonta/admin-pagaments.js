@@ -2,6 +2,7 @@
 //  - Dades de pagament de l'agència (una vegada): titular i compte per a transferència, número de Bizum.
 //  - A cada viatge: el concepte que el client ha de posar a la transferència i al Bizum.
 //  - A cada pagament: l'enllaç de pagament amb targeta (opcional) i l'avís quan el client diu que ja ha pagat.
+//  - 🔗 Pagaments «a compte» que el client ha demanat amb targeta: falta enganxar-hi l'enllaç.
 (function(){
   let DADES = null; // { titular, iban, bizum } de l'agència
   // A la llista de pagaments, el concepte a dalt i els detalls a sota (perquè no es tallin al mòbil)
@@ -95,14 +96,15 @@
         { k: "import", l: L("Import (€)", "Importe (€)") + " *", t: "num", req: true },
         { k: "data_venciment", l: L("Data límit", "Fecha límite"), t: "date" },
         { k: "enllac_targeta", l: L("Enllaç de pagament amb targeta (opcional)", "Enlace de pago con tarjeta (opcional)"), ph: "https://…", ample: true,
-          ajuda: L("L'enllaç del TPV virtual o de Stripe per a aquest import. Si el poses, el client veurà el botó «Paga amb targeta».", "El enlace del TPV virtual o de Stripe para este importe. Si lo pones, el cliente verá el botón «Pagar con tarjeta».") },
+          ajuda: L("L'enllaç del TPV virtual o de Stripe per a aquest import. Si el poses, el client veurà el botó «Paga amb targeta» (i, si l'havia demanat ell, li arriba un avís).", "El enlace del TPV virtual o de Stripe para este importe. Si lo pones, el cliente verá el botón «Pagar con tarjeta» (y, si lo había pedido él, le llega un aviso).") },
         { k: "data_pagament", l: L("Data en què s'ha pagat", "Fecha en que se ha pagado"), t: "date", ajuda: L("Buida = pendent de pagar. Si el client t'avisa que ja ha pagat (🔔), comprova-ho i posa-hi la data.", "Vacía = pendiente de pagar. Si el cliente te avisa de que ya ha pagado (🔔), compruébalo y pon la fecha.") }
       ],
-      resum: p => `${p.data_pagament ? "✅" : p.avis_pagat_at ? "🔔" : "⏳"} ${p.concepte || L("(sense concepte)", "(sin concepto)")}`,
+      resum: p => `${p.data_pagament ? "✅" : p.avis_pagat_at ? "🔔" : p.demana_enllac && !p.enllac_targeta ? "🔗" : "⏳"} ${p.concepte || L("(sense concepte)", "(sin concepto)")}`,
       sub: p => [
         euros(p.import, LANG),
         p.data_pagament ? L("pagat el ", "pagado el ") + dataCurta(p.data_pagament)
           : p.avis_pagat_at ? L("diu que ja ha pagat el ", "dice que ya ha pagado el ") + dataCurta(p.avis_pagat_at.slice(0, 10))
+          : p.demana_enllac && !p.enllac_targeta ? L("el client demana un enllaç de targeta: enganxa'l aquí", "el cliente pide un enlace de tarjeta: pégalo aquí")
           : p.data_venciment ? L("venç el ", "vence el ") + dataCurta(p.data_venciment) : "",
         !p.data_pagament && p.enllac_targeta ? "💳" : ""
       ].filter(Boolean).join(" · "),

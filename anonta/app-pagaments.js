@@ -1,6 +1,7 @@
 // App del client · Pagaments: botó «Com vull pagar» a cada pagament pendent
 //  Transferència (titular, IBAN, concepte), Bizum (número, concepte) i targeta (enllaç del pagament).
 //  «Ja he pagat» avisa l'agència amb un missatge al xat.
+//  «Pagar una altra quantitat»: per transferència/Bizum (crea un pagament a compte) o demanant un enllaç de targeta.
 (function(){
   const es = () => S.idioma === "es";
   const X = (ca, e) => es() ? e : ca;
@@ -81,12 +82,80 @@
     };
   }
 
+  // ---- Pagar una altra quantitat ----
+  function altraQuantitat(v, d, m){
+    const ocupat = d.pagaments.filter(p => p.data_pagament || p.avis_pagat_at).reduce((a, p) => a + Number(p.import || 0), 0);
+    const queda = v.import_total != null ? Math.max(0, Number(v.import_total) - ocupat) : null;
+    const conc = m?.concepte || "";
+    const f = document.createElement("div");
+    f.className = "modal-fons"; f.id = "modalAltra";
+    f.innerHTML = `<div class="modal">
+      <h2 style="margin-top:0">➕ ${esc(X("Pagar una altra quantitat", "Pagar otra cantidad"))}</h2>
+      <div class="camp"><label for="aqImp">${esc(X("Quant vols pagar? (€)", "¿Cuánto quieres pagar? (€)"))}</label>
+        <input id="aqImp" type="number" inputmode="decimal" min="1" step="0.01"${queda != null ? ` max="${queda}"` : ""} placeholder="0,00">
+        ${queda != null ? `<div class="ajuda">${esc(X("Com a màxim", "Como máximo"))} ${euros(queda, S.idioma)} (${esc(X("el que queda per pagar", "lo que queda por pagar"))})</div>` : ""}</div>
+      <div class="error" id="aqErr"></div>
+      <div id="aqCos" class="amagat">
+        ${m?.iban ? `<details class="targeta" style="margin:10px 0;padding:12px 14px" open><summary style="font-weight:700;cursor:pointer">🏦 ${esc(X("Transferència", "Transferencia"))}</summary>
+          ${m.titular ? linia(X("Titular", "Titular"), m.titular) : ""}${linia("IBAN", ibanBonic(m.iban), m.iban)}<div data-imp></div>${conc ? linia(X("Concepte (escriu-lo tal qual)", "Concepto (escríbelo tal cual)"), conc, conc) : ""}</details>` : ""}
+        ${m?.bizum ? `<details class="targeta" style="margin:10px 0;padding:12px 14px"${m?.iban ? "" : " open"}><summary style="font-weight:700;cursor:pointer">📱 Bizum</summary>
+          ${linia(X("Número", "Número"), m.bizum, m.bizum.replace(/\s/g, ""))}<div data-imp></div>${conc ? linia(X("Concepte", "Concepto"), conc, conc) : ""}</details>` : ""}
+        <details class="targeta" style="margin:10px 0;padding:12px 14px"${m?.iban || m?.bizum ? "" : " open"}><summary style="font-weight:700;cursor:pointer">💳 ${esc(X("Targeta", "Tarjeta"))}</summary>
+          <p class="meta" style="margin:6px 0 10px">${esc(X("Demana a l'agència un enllaç de pagament per aquest import. Quan el tinguin, t'avisarem i et sortirà aquí el botó per pagar.", "Pide a la agencia un enlace de pago por este importe. Cuando lo tengan, te avisaremos y te saldrá aquí el botón para pagar."))}</p>
+          <button class="boto sec ample" type="button" id="aqEnllac">🔗 ${esc(X("Sol·licita un enllaç per aquest import", "Solicitar un enlace por este importe"))}</button></details>
+        ${m?.iban || m?.bizum ? `<div id="aqAvis" style="margin-top:14px"><p class="meta" style="margin:0 0 8px">${esc(X("Quan hagis fet la transferència o el Bizum, avisa l'agència:", "Cuando hayas hecho la transferencia o el Bizum, avisa a la agencia:"))}</p>
+          <div class="fila" style="flex-wrap:wrap">${m.iban ? `<button class="boto" type="button" data-met="transferencia">✅ ${esc(X("Ja he pagat per transferència", "Ya he pagado por transferencia"))}</button>` : ""}${m.bizum ? `<button class="boto" type="button" data-met="bizum">✅ ${esc(X("Ja he pagat per Bizum", "Ya he pagado por Bizum"))}</button>` : ""}</div></div>` : ""}
+      </div>
+      <div id="aqFet"></div>
+      <p style="text-align:center;margin:14px 0 0"><button class="boto sec" type="button" data-tanca>${esc(X("Tanca", "Cerrar"))}</button></p>
+    </div>`;
+    let canviat = false;
+    const tanca = () => { f.remove(); if(canviat) location.reload(); };
+    f.addEventListener("click", e => {
+      if(e.target === f || e.target.hasAttribute("data-tanca")) return tanca();
+      const c = e.target.closest("[data-copia]"); if(c) copia(c.dataset.copia, c);
+    });
+    document.body.appendChild(f);
+    const inp = f.querySelector("#aqImp"), err = f.querySelector("#aqErr"), cos = f.querySelector("#aqCos");
+    const valor = () => Math.round(Number(String(inp.value).replace(",", ".")) * 100) / 100;
+    inp.addEventListener("input", () => {
+      const n = valor(); err.textContent = "";
+      if(!(n > 0)){ cos.classList.add("amagat"); return; }
+      if(queda != null && n > queda + 0.001){ err.textContent = X("Com a màxim pots pagar ", "Como máximo puedes pagar ") + euros(queda, S.idioma) + "."; cos.classList.add("amagat"); return; }
+      cos.classList.remove("amagat");
+      f.querySelectorAll("[data-imp]").forEach(el => el.innerHTML = linia(X("Import", "Importe"), euros(n, S.idioma), n.toFixed(2).replace(".", ",")));
+    });
+    inp.focus();
+    const envia = async (accio, metode) => {
+      const n = valor();
+      f.querySelectorAll("#aqCos button").forEach(x => x.disabled = true);
+      const { error } = await sb.rpc("an_pagament_client", { p_viatge: v.id, p_import: n, p_accio: accio, p_metode: metode || null, p_idioma: S.idioma });
+      if(error){
+        err.textContent = /MASSA/.test(error.message) ? X("L'import és més gran del que queda per pagar.", "El importe es mayor de lo que queda por pagar.") : X("No s'ha pogut enviar. Torna-ho a provar.", "No se ha podido enviar. Vuelve a intentarlo.");
+        f.querySelectorAll("#aqCos button").forEach(x => x.disabled = false); return;
+      }
+      canviat = true;
+      cos.remove(); inp.closest(".camp").remove();
+      f.querySelector("#aqFet").innerHTML = `<p class="ok">✅ ${esc(accio === "pagat"
+        ? X(`Gràcies! Hem avisat l'agència del pagament de ${euros(n, "ca")}. Quan el comprovin, sortirà com a pagat.`, `¡Gracias! Hemos avisado a la agencia del pago de ${euros(n, "es")}. Cuando lo comprueben, saldrá como pagado.`)
+        : X(`Hem demanat l'enllaç per pagar ${euros(n, "ca")} amb targeta. Quan l'agència el posi, t'avisarem i et sortirà a «Pagaments».`, `Hemos pedido el enlace para pagar ${euros(n, "es")} con tarjeta. Cuando la agencia lo ponga, te avisaremos y te saldrá en «Pagos».`))}</p>`;
+    };
+    f.querySelector("#aqEnllac").onclick = () => envia("enllac");
+    f.querySelectorAll("#aqAvis [data-met]").forEach(b => b.onclick = () => envia("pagat", b.dataset.met));
+  }
+
   const base = tabPagaments;
   tabPagaments = function(cos, v, d){
     base(cos, v, d);
     const pend = d.pagaments.filter(p => !p.data_pagament);
-    if(!pend.length) return;
     metodes(v.id).then(m => {
+      // Botó «Pagar una altra quantitat» (si encara queda alguna cosa per pagar)
+      const ocupat = d.pagaments.filter(p => p.data_pagament || p.avis_pagat_at).reduce((a, p) => a + Number(p.import || 0), 0);
+      if(m && (v.import_total == null || Number(v.import_total) - ocupat > 0.009)){
+        cos.insertAdjacentHTML("beforeend", `<p style="text-align:center;margin:4px 0 16px"><button class="boto sec" type="button" id="bAltra">➕ ${esc(X("Pagar una altra quantitat", "Pagar otra cantidad"))}</button></p>`);
+        cos.querySelector("#bAltra").onclick = () => altraQuantitat(v, d, m);
+      }
+      if(!pend.length) return;
       const files = [...cos.querySelectorAll(".targeta")].find(t => t.querySelector("h2")?.textContent.startsWith("⏳"))?.querySelectorAll(".pag");
       if(!files || files.length !== pend.length) return;
       pend.forEach((p, i) => {
@@ -94,9 +163,10 @@
         const fila = files[i];
         const pinta = () => {
           fila.nextElementSibling?.classList.contains("pag-accio") && fila.nextElementSibling.remove();
-          if(!hiHa && !p.avis_pagat_at) return;
+          if(!hiHa && !p.avis_pagat_at && !p.demana_enllac) return;
           fila.insertAdjacentHTML("afterend", `<div class="pag-accio" style="padding:0 0 10px">
             ${p.avis_pagat_at ? `<span class="xip verd">✅ ${esc(X("Has avisat que ja has pagat", "Has avisado de que ya has pagado"))}</span> ` : ""}
+            ${p.demana_enllac && !p.enllac_targeta && !p.avis_pagat_at ? `<span class="xip blau">🔗 ${esc(X("Esperant l'enllaç de l'agència", "Esperando el enlace de la agencia"))}</span> ` : ""}
             ${hiHa ? `<button class="boto petit${p.avis_pagat_at ? " sec" : ""}" type="button">💳 ${esc(p.avis_pagat_at ? X("Dades de pagament", "Datos de pago") : X("Com vull pagar", "Cómo quiero pagar"))}</button>` : ""}
           </div>`);
           const bt = fila.nextElementSibling.querySelector("button");
