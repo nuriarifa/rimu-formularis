@@ -37,7 +37,8 @@
       "demo/doc-condicions.html": document_("Condicions del viatge combinat", ["Text d'exemple de les condicions generals del contracte de viatge combinat."])
     };
     const db = {
-      agencies: [{ id: "rimu", nom: "Rimu Viatges", color: "#3D698E", color_fosc: "#2C5274", color_clar: "#EAF1F7", accent: "#E79893", accent_clar: "#FBEDEC", logo_url: null, logo_fitxer: "logo.js" }],
+      agencies: [{ id: "rimu", nom: "Rimu Viatges", color: "#3D698E", color_fosc: "#2C5274", color_clar: "#EAF1F7", accent: "#E79893", accent_clar: "#FBEDEC", logo_url: null, logo_fitxer: "logo.js",
+        pag_titular: "Viatges d'Exemple SL", pag_iban: "ES0000000000000000000000", pag_bizum: "600 000 000" }],
       an_clients: [
         { id: CLIENT_DEMO, nom: "Marta", cognoms: "Puig", email: "marta@exemple.com", telefon: "600 000 001", idioma: "ca", notes: "Li agrada viatjar amb temps per passejar.", user_id: USUARI_CLIENT, created_at: ara() },
         { id: "c-jordi", nom: "Jordi", cognoms: "Soler", email: "jordi@exemple.com", telefon: "600 000 002", idioma: "ca", notes: null, user_id: "u-jordi", created_at: ara() },
@@ -79,7 +80,7 @@
       ],
       an_pagaments: [
         { id: id(), viatge_id: J, concepte: "Paga i senyal", import: 2835, data_venciment: dia(-30), data_pagament: dia(-31), created_at: ara() },
-        { id: id(), viatge_id: J, concepte: "Segon pagament", import: 3300, data_venciment: dia(5), data_pagament: null, created_at: ara() },
+        { id: id(), viatge_id: J, concepte: "Segon pagament", import: 3300, data_venciment: dia(5), data_pagament: null, enllac_targeta: "demo-targeta.html", created_at: ara() },
         { id: id(), viatge_id: J, concepte: "Pagament final", import: 3315, data_venciment: dia(15), data_pagament: null, created_at: ara() }
       ],
       an_dies: [], an_activitats: [],
@@ -192,7 +193,7 @@
 
   // ---------- emmagatzematge al navegador ----------
   let ST;
-  const VERSIO = 2; // es puja quan canvia l'exemple, perquè tothom vegi el nou
+  const VERSIO = 3; // es puja quan canvia l'exemple, perquè tothom vegi el nou
   function carregar(){
     const es = idiomaDemo() === "es";
     try{ const db = JSON.parse(localStorage.getItem(CLAU)); const f = JSON.parse(localStorage.getItem(CLAU_FIT));
@@ -452,6 +453,44 @@
         .map(x => { const c = db.an_clients.find(k => k.id === x.client_id) || {}; return { nom: c.nom, cognoms: c.cognoms, titular: x.titular }; })
         .sort((a, b) => b.titular - a.titular || String(a.nom).localeCompare(String(b.nom)));
       return { data: d, error: null };
+    }
+    // ---- Maneres de pagar (pla Prèmium) ----
+    const ag0 = db.agencies[0];
+    if(nom === "an_dades_pagament") return { data: ROL === "admin" ? { titular: ag0.pag_titular || null, iban: ag0.pag_iban || null, bizum: ag0.pag_bizum || null } : null, error: null };
+    if(nom === "an_desa_dades_pagament"){
+      if(ROL !== "admin") return { data: null, error: { message: "permission denied" } };
+      Object.assign(ag0, { pag_titular: (p.p_titular || "").trim() || null, pag_iban: (p.p_iban || "").replace(/\s/g, "").toUpperCase() || null, pag_bizum: (p.p_bizum || "").trim() || null });
+      desar(); return { data: null, error: null };
+    }
+    if(nom === "an_pagament_metodes"){
+      const v = db.an_viatges.find(x => x.id === p.p_viatge);
+      const esAg = ROL === "admin";
+      if(!v || (!esAg && !titularDe(v.id))) return { data: null, error: null };
+      const tit = db.an_viatge_clients.filter(x => x.viatge_id === v.id && x.titular).map(x => db.an_clients.find(c => c.id === x.client_id)).find(Boolean);
+      const conc = (v.concepte_pagament || "").trim() || [v.referencia, tit && [tit.nom, tit.cognoms].filter(Boolean).join(" ")].filter(Boolean).join(" ");
+      return { data: { titular: ag0.pag_titular || null, iban: ag0.pag_iban || null, bizum: ag0.pag_bizum || null, concepte: conc, agencia: esAg }, error: null };
+    }
+    if(nom === "an_avisa_pagat"){
+      const r = db.an_pagaments.find(x => x.id === p.p_pagament);
+      if(ROL === "admin" || !r || !titularDe(r.viatge_id)) return { data: null, error: { message: "NO_PERMIS" } };
+      if(!r.data_pagament){ r.avis_pagat_at = ara(); desar(); }
+      return { data: null, error: null };
+    }
+    if(nom === "an_pagament_client"){
+      const v = db.an_viatges.find(x => x.id === p.p_viatge);
+      if(ROL === "admin" || !v || !titularDe(v.id)) return { data: null, error: { message: "NO_PERMIS" } };
+      const imp = Math.round(Number(p.p_import) * 100) / 100, es = p.p_idioma === "es";
+      if(!(imp > 0)) return { data: null, error: { message: "IMPORT" } };
+      if(v.import_total != null){
+        const ocupat = db.an_pagaments.filter(x => x.viatge_id === v.id && (x.data_pagament || x.avis_pagat_at)).reduce((a, x) => a + Number(x.import || 0), 0);
+        if(imp > Number(v.import_total) - ocupat + 0.001) return { data: null, error: { message: "MASSA" } };
+      }
+      const enllac = p.p_accio === "enllac";
+      const r = { id: id(), viatge_id: v.id, import: imp, data_venciment: null, data_pagament: null, created_at: ara(),
+        concepte: enllac ? (es ? "Pago a cuenta con tarjeta" : "Pagament a compte amb targeta") : (es ? "Pago a cuenta" : "Pagament a compte"),
+        avis_pagat_at: enllac ? null : ara(), demana_enllac: enllac, enllac_targeta: null };
+      db.an_pagaments.push(r); desar();
+      return { data: r.id, error: null };
     }
     return { data: null, error: { message: "Funció desconeguda" } };
   };
