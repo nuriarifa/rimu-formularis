@@ -28,11 +28,13 @@
 
   window.vistaAgencies = async function(){
     pantalla.innerHTML = `<p class="meta">${L("Carregant…", "Cargando…")}</p>`;
-    const [s, a, tf] = await Promise.all([sb.rpc("ag_admin_sollicituds"), sb.rpc("ag_admin_agencies"), sb.rpc("ag_admin_tarifes")]);
+    const [s, a, tf, us] = await Promise.all([sb.rpc("ag_admin_sollicituds"), sb.rpc("ag_admin_agencies"), sb.rpc("ag_admin_tarifes"), sb.rpc("ag_admin_us")]);
     if(s.error || a.error){ pantalla.innerHTML = `<div class="error">${esc(errMsg(s.error || a.error))}</div>`; return; }
     SOLS = s.data || []; AGS = a.data || [];
     const tarifes = new Map((tf.data || []).map(x => [x.id, x.tarifa]));
     AGS.forEach(x => x.tarifa = tarifes.get(x.id) || "web");
+    const usos = new Map((us.data || []).map(x => [x.id, x]));
+    AGS.forEach(x => x.us = usos.get(x.id));
     pantalla.innerHTML = `
       <h2 style="margin:0 0 14px">${L("Agències", "Agencias")}</h2>
       <div class="targeta">
@@ -115,6 +117,33 @@
       ${avisRen}${demana}</div>`;
   }
 
+  // Resum de com l'està fent servir: si ha entrat, quan, i què ha creat
+  function resumUs(a){
+    const u = a.us; if(!u) return "";
+    const quan = d => {
+      if(!d) return "";
+      const dies = Math.floor((Date.now() - new Date(d)) / 864e5);
+      return dies <= 0 ? L("avui", "hoy") : dies === 1 ? L("ahir", "ayer") : L(`fa ${dies} dies`, `hace ${dies} días`);
+    };
+    let estat;
+    if(!u.te_compte) estat = `<span class="xip coral">⚠️ ${L("Encara no ha creat la contrasenya", "Todavía no ha creado la contraseña")}</span>`;
+    else if(!u.ha_entrat) estat = `<span class="xip coral">⚠️ ${L("Encara no ha entrat mai", "Todavía no ha entrado nunca")}</span>`;
+    else estat = `<span class="xip ${u.viatges ? "verd" : "blau"}">👤 ${L("Última entrada", "Última entrada")}: ${quan(u.ultima_entrada)}</span>`;
+    const xifres = [
+      [u.viatges, L(`${u.viatges} viatges (${u.publicats} publicats)`, `${u.viatges} viajes (${u.publicats} publicados)`)],
+      [u.clients, L(`${u.clients} clients (${u.clients_app} han entrat a l'app)`, `${u.clients} clientes (${u.clients_app} han entrado en la app)`)],
+      [u.documents, L(`${u.documents} documents`, `${u.documents} documentos`)],
+      [u.missatges, L(`${u.missatges} missatges`, `${u.missatges} mensajes`)],
+      [u.formularis, L(`${u.formularis} formularis`, `${u.formularis} formularios`)],
+      [u.itineraris, L(`${u.itineraris} itineraris`, `${u.itineraris} itinerarios`)]
+    ].filter(x => x[0]).map(x => x[1]);
+    const canvi = u.ultim_canvi ? ` · ${L("Últim canvi en un viatge", "Último cambio en un viaje")}: ${quan(u.ultim_canvi)}` : "";
+    const res = u.te_compte && u.ha_entrat && !xifres.length ? L("Encara no ha creat res.", "Todavía no ha creado nada.") : xifres.join(" · ");
+    return `<div style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--fons, #f6f7f9)">
+      <div class="fila" style="gap:8px;align-items:center;flex-wrap:wrap">${estat}</div>
+      ${res || canvi ? `<div class="meta" style="margin-top:6px">📊 ${res}${canvi}</div>` : ""}</div>`;
+  }
+
   function pintaAgs(){
     $("agLlista").innerHTML = AGS.map(a => `<div class="targeta">
         <div class="fila" style="gap:12px;align-items:center;margin-bottom:6px">
@@ -126,6 +155,7 @@
               <option value="web"${a.tarifa === "web" ? " selected" : ""}>${L("De fora (IVA inclòs)", "De fuera (IVA incluido)")}</option>
             </select></label>
         </div>
+        ${resumUs(a)}
         ${["anonta", "formularis", "itineraris"].map(k => filaApp(a, k)).join("")}
       </div>`).join("") || `<p class="meta">${L("Encara no n'hi ha cap.", "Todavía no hay ninguna.")}</p>`;
 
