@@ -244,31 +244,42 @@
     const app = { anonta: "Anonta", formularis: es ? "el formulario de datos de viajeros" : "el formulari de dades de viatgers",
                   itineraris: es ? "los itinerarios y presupuestos" : "els itineraris i pressupostos" }[s.app];
     const text = s.agencia_existent
-      ? (es ? `¡Hola! Ya tienes activado ${app} para ${s.agencia_existent}. Entra en tu panel con el mismo correo y la misma contraseña de siempre:\n${url}#apps\n\nTu prueba gratuita dura hasta el ${data}. Cualquier duda, escríbenos.\n\nRimu Viatges`
-            : `Hola! Ja tens activat ${app} per a ${s.agencia_existent}. Entra al teu panell amb el mateix correu i la mateixa contrasenya de sempre:\n${url}#apps\n\nLa teva prova gratuïta dura fins al ${data}. Qualsevol dubte, escriu-nos.\n\nRimu Viatges`)
+      ? (es ? `¡Hola! Ya tienes activado ${app} para ${s.agencia_existent} en Anonta. Entra en tu panel con el mismo correo y la misma contraseña de siempre:\n${url}#apps\n\n`
+              + `Tu prueba gratuita dura hasta el ${data}. Si tienes cualquier duda, responde a este correo o escríbenos desde anonta.es.\n\nUn saludo,\nEl equipo de Anonta`
+            : `Hola! Ja tens activat ${app} per a ${s.agencia_existent} a Anonta. Entra al teu panell amb el mateix correu i la mateixa contrasenya de sempre:\n${url}#apps\n\n`
+              + `La teva prova gratuïta dura fins al ${data}. Si tens qualsevol dubte, respon aquest correu o escriu-nos des d'anonta.es.\n\nUna abraçada,\nL'equip d'Anonta`)
       : es
-        ? `¡Hola! Ya tienes listo el espacio de ${s.nom} con ${app}, con tu logo y tus colores.\n\n`
-          + `1. Entra en: ${url}\n`
+        ? `¡Hola! Ya tienes listo el espacio de ${s.nom} en Anonta, con ${app}, tu logo y tus colores. 🎉\n\n`
+          + `Para entrar:\n`
+          + `1. Ve a: ${url}\n`
           + `2. Escribe tu correo (${s.email}) y la contraseña que quieras, y pulsa «¿Primera vez? Crear la contraseña».\n`
-          + `3. Si te llega un correo para confirmar la cuenta, confírmala y vuelve a entrar.\n\n`
-          + `Desde el mismo panel, en «Mis apps», puedes probar también nuestras otras apps.\n\n`
-          + `Tu prueba gratuita dura hasta el ${data}. Cualquier duda, escríbenos.\n\nRimu Viatges`
-        : `Hola! Ja tens a punt l'espai de ${s.nom} amb ${app}, amb el teu logo i els teus colors.\n\n`
-          + `1. Entra a: ${url}\n`
+          + `3. Te llegará un correo para confirmar la cuenta: confírmala y vuelve a entrar.\n\n`
+          + `Si algún día no recuerdas la contraseña, pulsa «He olvidado la contraseña» en la misma pantalla.\n\n`
+          + `Desde el panel, en «Mis apps», también puedes probar nuestras otras apps.\n\n`
+          + `Tu prueba gratuita dura hasta el ${data}. Si tienes cualquier duda, responde a este correo o escríbenos desde anonta.es.\n\nUn saludo,\nEl equipo de Anonta`
+        : `Hola! Ja tens a punt l'espai de ${s.nom} a Anonta, amb ${app}, el teu logo i els teus colors. 🎉\n\n`
+          + `Per entrar-hi:\n`
+          + `1. Ves a: ${url}\n`
           + `2. Escriu el teu correu (${s.email}) i la contrasenya que vulguis, i prem «Primer cop? Crear la contrasenya».\n`
-          + `3. Si t'arriba un correu per confirmar el compte, confirma'l i torna a entrar.\n\n`
-          + `Des del mateix panell, a «Les meves apps», també pots provar les nostres altres apps.\n\n`
-          + `La teva prova gratuïta dura fins al ${data}. Qualsevol dubte, escriu-nos.\n\nRimu Viatges`;
+          + `3. T'arribarà un correu per confirmar el compte: confirma'l i torna a entrar.\n\n`
+          + `Si algun dia no recordes la contrasenya, prem «He oblidat la contrasenya» a la mateixa pantalla.\n\n`
+          + `Des del panell, a «Les meves apps», també pots provar les nostres altres apps.\n\n`
+          + `La teva prova gratuïta dura fins al ${data}. Si tens qualsevol dubte, respon aquest correu o escriu-nos des d'anonta.es.\n\nUna abraçada,\nL'equip d'Anonta`;
     const b = $("benvinguda");
     b.innerHTML = `<div style="margin-top:12px;border-top:1px solid var(--linia);padding-top:12px">
       <div class="ok"><strong>${L("Fet!", "¡Hecho!")}</strong> ${L("Envia-li aquest missatge perquè hi pugui entrar:", "Envíale este mensaje para que pueda entrar:")}</div>
-      <textarea readonly rows="10" style="margin-top:10px;font-size:13.5px">${esc(text)}</textarea>
+      <textarea id="tBenv" rows="12" style="margin-top:10px;font-size:13.5px">${esc(text)}</textarea>
+      <div class="ajuda">${L("Si vols, el pots retocar abans d'enviar-lo.", "Si quieres, puedes retocarlo antes de enviarlo.")}</div>
       <div class="fila" style="margin-top:10px">
-        <a class="boto petit" href="mailto:${esc(s.email)}?subject=${encodeURIComponent(es ? "Tu prueba ya está lista" : "La teva prova ja està a punt")}&body=${encodeURIComponent(text)}">✉️ ${L("Enviar per correu", "Enviar por correo")}</a>
+        <button class="boto petit" type="button" id="bCorreuBenv">✉️ ${L("Enviar per correu", "Enviar por correo")}</button>
         <button class="boto sec petit" type="button" id="bCopiaBenv">${L("Copiar el missatge", "Copiar el mensaje")}</button></div></div>`;
     b.classList.remove("amagat");
+    const assumpte = es ? "Tu prueba de Anonta ya está lista" : "La teva prova d'Anonta ja està a punt";
+    $("bCorreuBenv").onclick = () => {
+      location.href = `mailto:${s.email.trim()}?subject=${encodeURIComponent(assumpte)}&body=${encodeURIComponent($("tBenv").value)}`;
+    };
     $("bCopiaBenv").onclick = async () => {
-      try{ await navigator.clipboard.writeText(text); avis(L("Copiat ✓", "Copiado ✓")); }catch{ avis(L("No s'ha pogut copiar.", "No se ha podido copiar."), true); }
+      try{ await navigator.clipboard.writeText($("tBenv").value); avis(L("Copiat ✓", "Copiado ✓")); }catch{ avis(L("No s'ha pogut copiar.", "No se ha podido copiar."), true); }
     };
   }
 })();
