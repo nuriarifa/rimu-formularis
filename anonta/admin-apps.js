@@ -13,7 +13,7 @@
     if(nom !== "an_perfil") return rpc0(nom, args);
     const [r, c] = await Promise.all([rpc0("an_perfil"), rpc0("ag_perfil")]);
     A.apps = c.data ? c.data.apps : {}; A.pendents = c.data ? c.data.pendents : [];
-    A.demanaAnual = (c.data && c.data.demana_anual) || []; A.tarifa = (c.data && c.data.agencia && c.data.agencia.tarifa) || "web";
+    A.demanaAnual = (c.data && c.data.demana_anual) || []; A.demanaBaixa = (c.data && c.data.demana_baixa) || {}; A.tarifa = (c.data && c.data.agencia && c.data.agencia.tarifa) || "web";
     A.nomesApps = !r.data && !!c.data;
     return A.nomesApps ? { data: c.data, error: null } : r;
   };
@@ -149,11 +149,19 @@
           <p style="margin:8px 0 12px">${esc(a.desc)}</p>
           ${pla}
           ${boto}
+          ${e === "activa" ? blocBaixa(k) : ""}
         </div>`;
       }).join("")}
       <p class="ajuda">${L("Amb el pla anual pagues 10 mesos i en tens 12. Si tens les tres apps, també tens el descompte del pack. Per contractar una app o canviar de pla, escriu-nos a", "Con el plan anual pagas 10 meses y tienes 12. Si tienes las tres apps, también tienes el descuento del pack. Para contratar una app o cambiar de plan, escríbenos a")} <a href="mailto:admin@rimuviatges.com">admin@rimuviatges.com</a>.</p>`;
     pantalla.querySelectorAll("[data-demana]").forEach(b => b.onclick = () => demanar(b.dataset.demana, b));
     pantalla.querySelectorAll("[data-anual]").forEach(b => b.onclick = () => demanarAnual(b.dataset.anual, b));
+    pantalla.querySelectorAll("[data-baixa]").forEach(b => b.onclick = () => demanarBaixa(b.dataset.baixa));
+    pantalla.querySelectorAll("[data-nobaixa]").forEach(b => b.onclick = async () => {
+      const { error } = await sb.rpc("ag_cancela_baixa", { p_app: b.dataset.nobaixa });
+      if(error) return avis(errMsg(error), true);
+      delete (A.demanaBaixa || {})[b.dataset.nobaixa];
+      avis(L("Sol·licitud de baixa anul·lada. Continues tenint l'app.", "Solicitud de baja anulada. Sigues teniendo la app.")); vistaApps();
+    });
     pantalla.querySelectorAll("[data-noanual]").forEach(b => b.onclick = async () => {
       const { error } = await sb.rpc("ag_cancela_anual", { p_app: b.dataset.noanual });
       if(error) return avis(errMsg(error), true);
@@ -161,6 +169,53 @@
       avis(L("Sol·licitud anul·lada", "Solicitud anulada")); vistaApps();
     });
   };
+
+  // ---- Baixa: l'agència la demana i l'administradora la fa efectiva ----
+  function blocBaixa(k){
+    if(A.agencia && A.agencia.id === "rimu") return "";
+    const d = (A.demanaBaixa || {})[k];
+    if(d) return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--linia)"><span class="xip coral">⌛ ${L("Has demanat la baixa", "Has pedido la baja")}</span>
+      <button class="mini" type="button" data-nobaixa="${k}">${L("M'ho he repensat", "Me lo he pensado mejor")}</button>
+      <p class="meta" style="margin:6px 0 0">${L("Et confirmarem la data. Fins aleshores la pots continuar fent servir.", "Te confirmaremos la fecha. Hasta entonces la puedes seguir usando.")}</p></div>`;
+    return `<div style="margin-top:12px;text-align:right"><button class="mini" type="button" data-baixa="${k}" style="opacity:.75">${L("Donar-me de baixa", "Darme de baja")}</button></div>`;
+  }
+  const MOTIUS = window.MOTIUS_BAIXA = () => [
+    ["preu", L("El preu", "El precio")], ["no_ho_uso", L("No l'utilitzo prou", "No la uso lo suficiente")],
+    ["falta", L("Li falta alguna cosa que necessito", "Le falta algo que necesito")], ["dificil", L("Em costa fer-la servir", "Me cuesta usarla")],
+    ["altra_eina", L("Faig servir una altra eina", "Uso otra herramienta")], ["tanco", L("Deixo l'activitat o faig canvis a l'agència", "Dejo la actividad o hago cambios en la agencia")],
+    ["altres", L("Altres", "Otros")]
+  ];
+  function demanarBaixa(k){
+    const nom = APPS()[k].nom;
+    modal(`<h2>${L("Donar-me de baixa", "Darme de baja")} · ${esc(nom)}</h2>
+      <p class="meta" style="margin-top:0">${L("La baixa es fa efectiva al final del període que ja has pagat; fins aleshores la pots continuar fent servir. Després guardem les teves dades 30 dies, per si en vols una còpia.",
+        "La baja se hace efectiva al final del periodo que ya has pagado; hasta entonces la puedes seguir usando. Después guardamos tus datos 30 días, por si quieres una copia.")}</p>
+      <form id="fBaixa">
+        <div class="camp"><label for="bxMotiu">${L("Per què marxes? (opcional)", "¿Por qué te vas? (opcional)")}</label>
+          <select id="bxMotiu"><option value="">—</option>${MOTIUS().map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
+        <div class="camp"><label for="bxCom">${L("Ens vols dir alguna cosa més? (opcional)", "¿Nos quieres decir algo más? (opcional)")}</label><textarea id="bxCom" rows="3" maxlength="1000"></textarea></div>
+        <div class="fila"><button class="boto perill" type="submit">${L("Demanar la baixa", "Pedir la baja")}</button><button class="boto sec" type="button" data-tanca>${L("Cancel·la", "Cancelar")}</button></div>
+        <div class="error" id="bxErr"></div>
+      </form>`, m => {
+      m.querySelector("#fBaixa").onsubmit = async e => {
+        e.preventDefault();
+        const boto = m.querySelector("button[type=submit]"); boto.disabled = true;
+        const motiu = m.querySelector("#bxMotiu").value, com = m.querySelector("#bxCom").value.trim();
+        const { error } = await sb.rpc("ag_demanar_baixa", { p_app: k, p_motiu: motiu || null, p_comentari: com || null });
+        if(error){ boto.disabled = false; m.querySelector("#bxErr").textContent = errMsg(error); return; }
+        A.demanaBaixa = { ...(A.demanaBaixa || {}), [k]: { motiu, comentari: com, data: new Date().toISOString() } };
+        const motiuTxt = (MOTIUS().find(x => x[0] === motiu) || [, "—"])[1];
+        fetch("https://formsubmit.co/ajax/admin@rimuviatges.com", {
+          method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ _subject: `Baixa: ${A.agencia.nom} vol donar-se de baixa de ${nom}`, _template: "table", _captcha: "false", _replyto: A.email,
+            "Agència": A.agencia.nom, "Correu": A.email, "App": nom, "Motiu": motiuTxt, "Comentari": com || "—", "Gestiona-ho al panell": new URL("admin.html#agencies", location.href).href })
+        }).catch(() => {});
+        tancarModal();
+        avis(L("Sol·licitud de baixa enviada. Et confirmarem la data.", "Solicitud de baja enviada. Te confirmaremos la fecha."));
+        vistaApps();
+      };
+    });
+  }
 
   // ---- Pla mensual o anual ----
   const MESOS = () => (window.TARIFES && TARIFES.mesosAny) || 10;

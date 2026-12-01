@@ -18,6 +18,11 @@
     };
   };
   let SOLS = [], AGS = [];
+  if(!document.getElementById("estilAgFila")) document.head.insertAdjacentHTML("beforeend", `<style id="estilAgFila">
+    .agFila summary::-webkit-details-marker{display:none}
+    .agFila[open] summary{border-bottom:1px solid var(--linia);margin-bottom:12px}
+    #pestAg button{flex:1 1 auto}
+  </style>`);
 
   window.comptarSollicituds = async function(){
     const { data } = await sb.rpc("ag_admin_sollicituds");
@@ -49,13 +54,22 @@
     pintaSols(); pintaAgs(); pintaAnuals();
   };
 
-  // Agències que han demanat passar alguna app al pla anual
+  // Agències que han demanat la baixa o passar alguna app al pla anual
   function pintaAnuals(){
+    const motiu = v => { const m = (window.MOTIUS_BAIXA ? MOTIUS_BAIXA() : []).find(x => x[0] === v); return m ? m[1] : v; };
+    const bx = AGS.flatMap(a => Object.entries(a.demana_baixa || {}).map(([k, d]) => ({ a, k, d })));
+    const htmlBx = bx.length ? `<div class="targeta"><h2>👋 ${L("Volen donar-se de baixa", "Quieren darse de baja")}</h2>
+      ${bx.map(({ a, k, d }) => `<div class="doc" style="flex-wrap:wrap"><div class="n"><b>${esc(a.nom)}</b>
+          <span class="meta">${NOM_APP()[k]} · ${L("demanada el", "pedida el")} ${d.data ? new Date(d.data).toLocaleDateString(LANG === "es" ? "es-ES" : "ca-ES") : "—"}</span>
+          ${d.motiu ? `<span class="meta" style="display:block">${L("Motiu", "Motivo")}: ${esc(motiu(d.motiu))}</span>` : ""}
+          ${d.comentari ? `<span class="meta" style="display:block">«${esc(d.comentari)}»</span>` : ""}</div></div>`).join("")}
+      <p class="meta" style="margin:8px 0 0">${L("Quan s'acabi el període que ja han pagat, obre la seva fitxa i tria «Donar de baixa» a l'app. La petició desapareix sola.",
+        "Cuando termine el periodo que ya han pagado, abre su ficha y elige «Dar de baja» en la app. La petición desaparece sola.")}</p></div>` : "";
     const ll = AGS.flatMap(a => (a.demana_anual || []).map(k => ({ a, k })));
-    $("anualLlista").innerHTML = ll.length ? `<div class="targeta"><h2>📅 ${L("Volen passar al pla anual", "Quieren pasar al plan anual")}</h2>
+    $("anualLlista").innerHTML = htmlBx + (ll.length ? `<div class="targeta"><h2>📅 ${L("Volen passar al pla anual", "Quieren pasar al plan anual")}</h2>
       ${ll.map(({ a, k }) => `<div class="doc" style="flex-wrap:wrap"><div class="n"><b>${esc(a.nom)}</b><span class="meta">${NOM_APP()[k]}</span></div></div>`).join("")}
       <p class="meta" style="margin:8px 0 0">${L("Quan t'hagin pagat l'any, posa-hi «Anual» i la data de renovació a la seva fitxa, aquí sota. La petició desapareix sola.",
-        "Cuando te hayan pagado el año, pon «Anual» y la fecha de renovación en su ficha, aquí abajo. La petición desaparece sola.")}</p></div>` : "";
+        "Cuando te hayan pagado el año, pon «Anual» y la fecha de renovación en su ficha, aquí abajo. La petición desaparece sola.")}</p></div>` : "");
   }
 
   function pintaSols(){
@@ -144,21 +158,102 @@
       ${res || canvi ? `<div class="meta" style="margin-top:6px">📊 ${res}${canvi}</div>` : ""}</div>`;
   }
 
-  function pintaAgs(){
-    $("agLlista").innerHTML = AGS.map(a => `<div class="targeta">
-        <div class="fila" style="gap:12px;align-items:center;margin-bottom:6px">
-          ${a.logo_url ? `<img src="${esc(a.logo_url)}" alt="" style="width:48px;height:48px;object-fit:contain;border:1px solid var(--linia);border-radius:10px;background:#fff">` : ""}
-          <div style="flex:1"><h2 style="margin:0">${esc(a.nom)}</h2><span class="meta">${esc((a.usuaris || []).join(", ") || L("sense usuaris", "sin usuarios"))}</span></div>
-          <label class="meta" style="display:flex;flex-direction:column;gap:2px">${L("Preus", "Precios")}
-            <select data-tarifa="${esc(a.id)}" style="width:auto">
-              <option value="agent"${a.tarifa === "agent" ? " selected" : ""}>${L("Agent de Rimu", "Agente de Rimu")}</option>
-              <option value="web"${a.tarifa === "web" ? " selected" : ""}>${L("De fora (IVA inclòs)", "De fuera (IVA incluido)")}</option>
-            </select></label>
-        </div>
-        ${resumUs(a)}
-        ${["anonta", "formularis", "itineraris"].map(k => filaApp(a, k)).join("")}
-      </div>`).join("") || `<p class="meta">${L("Encara no n'hi ha cap.", "Todavía no hay ninguna.")}</p>`;
+  // ---- Estat de cada agència (per a les pestanyes) ----
+  const APPS_K = ["anonta", "formularis", "itineraris"];
+  const enProvaApp = (a, k) => { const x = a[k] || {}; return x.actiu && x.prova_fins && (k !== "anonta" || x.pla === "prova"); };
+  function estatAg(a){
+    const actives = APPS_K.filter(k => (a[k] || {}).actiu);
+    if(!actives.length) return "baixa";
+    if(actives.some(k => !enProvaApp(a, k))) return "paga";
+    return actives.some(k => diesFins(a[k].prova_fins) >= 0) ? "prova" : "acabada";
+  }
+  // Coses que demanen la teva atenció (com més pes, més amunt)
+  function atencio(a){
+    const r = [], u = a.us || {};
+    Object.keys(a.demana_baixa || {}).forEach(k => r.push([5, "coral", `👋 ${L("Vol la baixa", "Quiere la baja")} · ${NOM_APP()[k]}`]));
+    (a.demana_anual || []).forEach(k => r.push([4, "coral", `📅 ${L("Vol l'anual", "Quiere el anual")} · ${NOM_APP()[k]}`]));
+    if(a.id !== "rimu"){
+      if(a.us && !u.te_compte) r.push([3, "coral", `⚠️ ${L("Sense contrasenya", "Sin contraseña")}`]);
+      else if(a.us && !u.ha_entrat) r.push([3, "coral", `⚠️ ${L("No ha entrat mai", "No ha entrado nunca")}`]);
+      else if(a.us && estatAg(a) === "prova" && !u.viatges && !u.formularis && !u.itineraris) r.push([2, "blau", `💤 ${L("No ha creat res", "No ha creado nada")}`]);
+    }
+    APPS_K.forEach(k => {
+      const x = a[k] || {}; if(!x.actiu) return;
+      if(enProvaApp(a, k)){
+        const d = diesFins(x.prova_fins);
+        if(d < 0) r.push([1, "coral", `⏳ ${NOM_APP()[k]}: ${L("prova acabada", "prueba terminada")}`]);
+        else if(d <= 7) r.push([2, "coral", `⏳ ${NOM_APP()[k]}: ${L(`queden ${d} dies`, `quedan ${d} días`)}`]);
+      }else if(x.renova){
+        const d = diesFins(x.renova);
+        if(d < 0) r.push([3, "coral", `💶 ${NOM_APP()[k]}: ${L("venciment passat", "vencimiento pasado")}`]);
+        else if(d <= 15) r.push([2, "coral", `💶 ${NOM_APP()[k]}: ${L(`venç en ${d} dies`, `vence en ${d} días`)}`]);
+      }
+    });
+    return r.sort((x, y) => y[0] - x[0]);
+  }
+  // Data més propera (prova o pagament) per desempatar
+  const dataPropera = a => Math.min(...APPS_K.map(k => { const x = a[k] || {}; if(!x.actiu) return 1e9; const d = enProvaApp(a, k) ? x.prova_fins : x.renova; return d ? diesFins(d) : 1e9; }));
+  // Resum curt de les apps per a la línia compacta
+  function resumApps(a){
+    return APPS_K.filter(k => (a[k] || {}).actiu).map(k => {
+      const x = a[k], ic = NOM_APP()[k].split(" ")[0];
+      if(enProvaApp(a, k)){ const d = diesFins(x.prova_fins); return `${ic} ${d >= 0 ? L(`prova (${d} d)`, `prueba (${d} d)`) : L("prova acabada", "prueba terminada")}`; }
+      if(k === "anonta") return `${ic} ${x.pla === "basic" ? L("Bàsic", "Básico") : L("Prèmium", "Prémium")}${x.periode === "anual" ? " · " + L("anual", "anual") : ""}`;
+      return `${ic} ${L("activa", "activa")}${x.periode === "anual" ? " · " + L("anual", "anual") : ""}`;
+    }).join(" · ") || L("Cap app activa", "Ninguna app activa");
+  }
+  let PEST = null;
+  const OBERTES = new Set();
+  const PESTANYES = () => [["prova", "🎁 " + L("En prova", "En prueba")], ["paga", "💶 " + L("Paguen", "Pagan")], ["acabada", "⏳ " + L("Prova acabada", "Prueba terminada")], ["baixa", "🚪 " + L("Baixes", "Bajas")]];
 
+  function pintaAgs(){
+    const grups = {}; AGS.forEach(a => (grups[estatAg(a)] = grups[estatAg(a)] || []).push(a));
+    if(!PEST || !(grups[PEST] || []).length) PEST = (PESTANYES().find(([k]) => (grups[k] || []).length) || ["prova"])[0];
+    const llista = (grups[PEST] || []).slice().sort((x, y) =>
+      (x.id === "rimu") - (y.id === "rimu")
+      || atencio(y).reduce((s, v) => s + v[0], 0) - atencio(x).reduce((s, v) => s + v[0], 0)
+      || dataPropera(x) - dataPropera(y) || x.nom.localeCompare(y.nom));
+    $("agLlista").innerHTML = `
+      <nav class="pestanyes" id="pestAg" style="margin:4px 0 12px;flex-wrap:wrap">
+        ${PESTANYES().map(([k, t]) => { const n = (grups[k] || []).length, av = (grups[k] || []).some(a => atencio(a).some(v => v[0] >= 3));
+          return `<button type="button" data-pest="${k}" class="${k === PEST ? "actiu" : ""}">${t} <span class="xip${av ? " coral" : ""}" style="margin-left:4px">${n}</span></button>`; }).join("")}
+      </nav>
+      ${llista.length ? llista.map(a => {
+        const at = atencio(a);
+        return `<details class="targeta agFila" data-agid="${esc(a.id)}" style="padding:0"${OBERTES.has(a.id) ? " open" : ""}>
+          <summary style="list-style:none;cursor:pointer;padding:14px 16px;display:flex;gap:12px;align-items:center">
+            ${a.logo_url ? `<img src="${esc(a.logo_url)}" alt="" style="width:40px;height:40px;object-fit:contain;border:1px solid var(--linia);border-radius:8px;background:#fff;flex:none">` : `<span style="width:40px;height:40px;border-radius:8px;background:var(--fons, #f1f3f6);display:grid;place-items:center;flex:none">🏢</span>`}
+            <span style="flex:1;min-width:0">
+              <b style="display:block">${esc(a.nom)}${a.id === "rimu" ? ` <span class="meta">(${L("la teva", "la tuya")})</span>` : ""}</b>
+              <span class="meta" style="display:block">${resumApps(a)}</span>
+              ${at.length ? `<span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${at.map(([, c, t]) => `<span class="xip ${c}">${t}</span>`).join("")}</span>` : ""}
+            </span>
+            <span class="meta agFletxa" style="flex:none">▾</span>
+          </summary>
+          <div style="padding:0 16px 14px">
+            <div class="fila" style="gap:12px;align-items:center;margin-bottom:8px">
+              <span class="meta" style="flex:1">${esc((a.usuaris || []).join(", ") || L("sense usuaris", "sin usuarios"))}</span>
+              <label class="meta" style="display:flex;flex-direction:column;gap:2px">${L("Preus", "Precios")}
+                <select data-tarifa="${esc(a.id)}" style="width:auto">
+                  <option value="agent"${a.tarifa === "agent" ? " selected" : ""}>${L("Agent de Rimu", "Agente de Rimu")}</option>
+                  <option value="web"${a.tarifa === "web" ? " selected" : ""}>${L("De fora (IVA inclòs)", "De fuera (IVA incluido)")}</option>
+                </select></label>
+            </div>
+            ${resumUs(a)}
+            ${APPS_K.map(k => filaApp(a, k)).join("")}
+          </div>
+        </details>`; }).join("") : `<p class="meta">${L("No n'hi ha cap.", "No hay ninguna.")}</p>`}`;
+    $("pestAg").querySelectorAll("[data-pest]").forEach(b => b.onclick = () => { PEST = b.dataset.pest; pintaAgs(); });
+    $("agLlista").querySelectorAll("details.agFila").forEach(d => d.addEventListener("toggle", () => {
+      d.open ? OBERTES.add(d.dataset.agid) : OBERTES.delete(d.dataset.agid);
+      d.querySelector(".agFletxa").textContent = d.open ? "▴" : "▾";
+    }));
+    $("agLlista").querySelectorAll("details.agFila[open] .agFletxa").forEach(f => f.textContent = "▴");
+    lligaAgs();
+  }
+
+  // Botons i desplegables de dins de cada fitxa
+  function lligaAgs(){
     $("agLlista").querySelectorAll("select[data-tarifa]").forEach(sel => sel.onchange = async () => {
       const a = AGS.find(x => x.id === sel.dataset.tarifa);
       const { error } = await sb.rpc("ag_canviar_tarifa", { p_agencia: a.id, p_tarifa: sel.value });
