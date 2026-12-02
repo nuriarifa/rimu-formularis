@@ -2,7 +2,7 @@
 //  - Dades de pagament de l'agència (una vegada): titular i compte per a transferència, número de Bizum.
 //  - A cada viatge: el concepte que el client ha de posar a la transferència i al Bizum.
 //  - A cada pagament: l'enllaç de pagament amb targeta (opcional) i l'avís quan el client diu que ja ha pagat.
-//  - 🔗 Pagaments «a compte» que el client ha demanat amb targeta: falta enganxar-hi l'enllaç.
+//  - 🔗 Pagaments « a compte » que el client ha demanat amb targeta: falta enganxar-hi l'enllaç.
 //  - Tot això és del pla Prèmium (i del mes de prova); amb el Bàsic surt l'avís per canviar de pla.
 (function(){
   let DADES = null; // { titular, iban, bizum } de l'agència
@@ -43,6 +43,9 @@
       };
     });
   }
+
+  // Per obrir-les des d'altres llocs (p. ex. «Primers passos»)
+  window.obrirDadesPagament = async enDesar => { await carregaDades(); editaDades(enDesar); };
 
   subPagaments = async function(cont, v){
     const [{ data: pags }, dades, { data: tits }] = await Promise.all([
