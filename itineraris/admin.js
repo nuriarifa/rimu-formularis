@@ -108,6 +108,7 @@ function entrarDemo(){
 // La IA per redactar és del pla prèmium: només es veu si l'agència la té activada (a la demo, sempre)
 const teIA = () => DEMO || !!(P && (P.superadmin || (P.agencia && P.agencia.ia_itineraris)));
 function aplicarIA(){ document.body.classList.toggle("sense-ia", !teIA()); }
+const tePremium = teIA;   // el pla prèmium inclou la IA i les alternatives (el client tria entre opcions)
 const desarDemo = () => { DEMO_E.tocat = true; IT_DEMO.desar(DEMO_E); };
 $("btnReiniciarDemo").onclick = () => {
   if(!confirm(L("Tornar a l'exemple inicial? Es perden els canvis que hagis fet a la demostració.", "¿Volver al ejemplo inicial? Se pierden los cambios que hayas hecho en la demostración."))) return;
@@ -169,7 +170,7 @@ async function carregarLlista(){
     evs = DEMO_E.events.filter(e => e.tipus === "obert").sort((a, b) => b.created_at.localeCompare(a.created_at));
   } else {
   ({ 0: { data: its, error }, 1: { data: evs } } = await Promise.all([
-    sb.from("it_itineraris").select("id,token,titol,client_nom,destinacio,data_inici,data_fi,num_persones,idioma,seleccio_at,updated_at").order("updated_at", { ascending: false }),
+    sb.from("it_itineraris").select("id,token,titol,client_nom,destinacio,data_inici,data_fi,num_persones,idioma,seleccio_at,acceptat_at,updated_at").order("updated_at", { ascending: false }),
     sb.from("it_events").select("itinerari_id,tipus,created_at").eq("tipus", "obert").order("created_at", { ascending: false }).limit(5000)
   ]));
   }
@@ -189,7 +190,8 @@ async function carregarLlista(){
       <div class="meta">${[i.client_nom, i.destinacio, dates, i.num_persones + " pers.", idi].filter(Boolean).map(esc).join(" · ")}</div>
       <div class="stats">
         ${i.vistes.n ? `<span class="xip verd">👁 ${L("Vist", "Visto")} ${i.vistes.n} ${cops(i.vistes.n)} · ${L("últim", "último")} ${esc(quan(i.vistes.ultim))}</span>` : `<span class="xip">👁 ${L("Encara no l'ha obert", "Todavía no lo ha abierto")}</span>`}
-        ${i.seleccio_at ? `<span class="xip coral">✋ ${L("Ha tocat opcionals", "Ha tocado opcionales")} · ${esc(quan(i.seleccio_at))}</span>` : ""}
+        ${i.seleccio_at ? `<span class="xip coral">✋ ${L("Ha triat opcions", "Ha elegido opciones")} · ${esc(quan(i.seleccio_at))}</span>` : ""}
+        ${i.acceptat_at ? `<span class="xip verd">✅ ${L("Ho vol així", "Lo quiere así")} · ${esc(quan(i.acceptat_at))}</span>` : ""}
       </div>
       <div class="fila-botons">
         <button class="boto petit" data-ed="${i.id}">✏️ ${L("Editar", "Editar")}</button>
@@ -440,7 +442,7 @@ function htmlSrvEd(s){
     : s.tipus === "hotel" ? L("Ex.: Hotel Gracery Shinjuku", "Ej.: Hotel Gracery Shinjuku") : L("Ex.: Excursió a Nara", "Ej.: Excursión a Nara");
   return `<details class="srv" data-srv="${s.id}" ${s._obert ? "open" : ""}>
     <summary><span>${tp.ico}</span><span class="n">${esc(IT.nomServei(s) || L("(servei nou)", "(servicio nuevo)"))}</span>
-      ${s.opcional ? `<span class="etiq opc">${L("Opcional", "Opcional")}</span>` : ""}<span class="p">${esc(resumPreu(s))}</span></summary>
+      ${IT.grup(s) ? `<span class="etiq alt">🔀 ${L("Alternativa", "Alternativa")}${s.extra.recomanat ? " ⭐" : ""}</span>` : s.opcional ? `<span class="etiq opc">${L("Opcional", "Opcional")}</span>` : ""}<span class="p">${esc(resumPreu(s))}</span></summary>
     <div class="srv-cos">
       <div class="graella">
         <div><label>${L("Tipus", "Tipo")}</label><select data-sc="tipus">${tipusOpc().replace(`value="${s.tipus}"`, `value="${s.tipus}" selected`)}</select></div>
@@ -456,12 +458,15 @@ function htmlSrvEd(s){
         <div><label>${L("El preu és…", "El precio es…")}</label><select data-sc="preu_unitat">
           <option value="persona" ${s.preu_unitat !== "grup" ? "selected" : ""}>${L("Per persona", "Por persona")}</option>
           <option value="grup" ${s.preu_unitat === "grup" ? "selected" : ""}>${L("Total per a tot el grup", "Total para todo el grupo")}</option></select></div>
+        ${IT.grup(s) ? `<div class="ample bloc-tipus">🔀 ${L("És una <strong>alternativa</strong>: el client en triarà una de les del grup i veurà la diferència de preu.", "Es una <strong>alternativa</strong>: el cliente elegirá una de las del grupo y verá la diferencia de precio.")}
+          <label class="check" style="margin-top:8px"><input type="checkbox" data-recomanat ${s.extra.recomanat ? "checked" : ""}> <span>⭐ ${L("Recomanada <span class=\"opc\">(surt triada quan el client obre l'itinerari)</span>", "Recomendada <span class=\"opc\">(sale elegida cuando el cliente abre el itinerario)</span>")}</span></label>
+          <div style="margin-top:8px"><button class="boto sec petit" type="button" data-treure-alt>${L("Treure del grup d'alternatives", "Quitar del grupo de alternativas")}</button></div></div>` : `
         <div class="ample"><label class="check"><input type="checkbox" data-sc="opcional" ${s.opcional ? "checked" : ""}> <span>${L("És <strong>opcional</strong> <span class=\"opc\">(el client el pot treure; per defecte surt inclòs)</span>", "Es <strong>opcional</strong> <span class=\"opc\">(el cliente lo puede quitar; por defecto sale incluido)</span>")}</span></label></div>
         <div class="ample ${s.opcional ? "" : "amagat"}" data-mode-opc>
           <div class="opcions">
             <label><input type="radio" name="m_${s.id}" value="grup" ${!s.opcional_per_persones ? "checked" : ""}> ${L("Es treu per a tot el grup", "Se quita para todo el grupo")}</label>
             <label><input type="radio" name="m_${s.id}" value="persones" ${s.opcional_per_persones ? "checked" : ""}> ${L("El client tria per a quantes persones", "El cliente elige para cuántas personas")}</label>
-          </div></div>
+          </div></div>`}
         <div class="ample"><label>${L("Foto", "Foto")} <span class="opc">(${L("opcional", "opcional")})</span></label>
           <div class="fila-botons"><button class="boto sec petit" type="button" data-sfoto>📷 ${s.imatge_url ? L("Canviar foto", "Cambiar foto") : L("Pujar foto", "Subir foto")}</button>
           ${s.imatge_url ? `<button class="boto perill petit" type="button" data-streufoto>${L("Treure", "Quitar")}</button>` : ""}</div>
@@ -483,7 +488,10 @@ function htmlSrvEd(s){
           <button class="mini" type="button" data-sdup title="${L("Duplicar", "Duplicar")}">⧉</button>
           <button class="mini perill" type="button" data-sesb>🗑 ${L("Esborrar", "Borrar")}</button>
         </div>
-        <button class="boto sec petit" type="button" data-sbib>📚 ${L("Desar a la biblioteca", "Guardar en la biblioteca")}</button>
+        <div class="fila-botons" style="gap:6px">
+          ${tePremium() ? `<button class="boto sec petit" type="button" data-altnova title="${L("El client podrà triar entre aquest servei i un altre (per exemple, dos hotels)", "El cliente podrá elegir entre este servicio y otro (por ejemplo, dos hoteles)")}">🔀 ${L("Afegir alternativa", "Añadir alternativa")}</button>` : ""}
+          <button class="boto sec petit" type="button" data-sbib>📚 ${L("Desar a la biblioteca", "Guardar en la biblioteca")}</button>
+        </div>
       </div>
     </div></details>`;
 }
@@ -547,13 +555,23 @@ function lligarServeis(cont){
     det.querySelector("[data-spuja]").onclick = () => moureSrv(s, -1);
     det.querySelector("[data-sbaixa]").onclick = () => moureSrv(s, 1);
     det.querySelector("[data-sdup]").onclick = () => {
-      const c = { ...s, extra: { ...(s.extra || {}) }, id: uuid(), _obert: true, nom: s.nom ? s.nom + L(" (còpia)", " (copia)") : "", ordre: s.ordre + 0.5 };
+      const c = { ...s, extra: (({ recomanat, ...x }) => x)(s.extra || {}), id: uuid(), _obert: true, nom: s.nom ? s.nom + L(" (còpia)", " (copia)") : "", ordre: s.ordre + 0.5 };
       E.serveis.push(c); renumerar(serveisDe(s.dia_id)); repintarLlistaSrv(s.dia_id); brut();
     };
     det.querySelector("[data-sesb]").onclick = () => {
       if(!confirm(L(`Esborrar «${s.nom || "servei"}»?`, `¿Borrar «${s.nom || "servicio"}»?`))) return;
-      E.serveis = E.serveis.filter(x => x.id !== s.id); renumerar(serveisDe(s.dia_id)); repintarLlistaSrv(s.dia_id); brut();
+      E.serveis = E.serveis.filter(x => x.id !== s.id); netejarGrup(IT.grup(s)); renumerar(serveisDe(s.dia_id)); repintarLlistaSrv(s.dia_id); brut();
     };
+    const an = det.querySelector("[data-altnova]"); if(an) an.onclick = () => afegirAlternativa(s);
+    const rc = det.querySelector("[data-recomanat]");
+    if(rc) rc.onchange = () => {
+      const k = IT.grup(s);
+      E.serveis.filter(x => IT.grup(x) === k).forEach(x => { delete x.extra.recomanat; });
+      if(rc.checked) s.extra.recomanat = true;
+      repintarGrup(k); brut();
+    };
+    const ta = det.querySelector("[data-treure-alt]");
+    if(ta) ta.onclick = () => { const k = IT.grup(s); delete s.extra.grup; delete s.extra.recomanat; s._obert = true; netejarGrup(k); repintarGrup(k); repintarLlistaSrv(s.dia_id); brut(); };
     det.querySelector("[data-sbib]").onclick = () => desarABib(s);
     const bia = det.querySelector("[data-ia-srv]"); if(bia) bia.onclick = e => iaServei(e.currentTarget, s, det);
     const sp = det.querySelector("[data-pos]");
@@ -682,6 +700,34 @@ function moureSrv(s, dir){
   if(j < 0 || j >= g.length) return;
   [g[i], g[j]] = [g[j], g[i]]; renumerar(g); repintarLlistaSrv(s.dia_id); brut();
 }
+/* ---------- alternatives (pla prèmium) ---------- */
+// Crea una alternativa al costat del servei: el client en triarà una de les del grup
+function afegirAlternativa(s){
+  s.extra = s.extra || {};
+  if(!s.extra.grup){ s.extra.grup = uuid(); s.extra.recomanat = true; }
+  s.opcional = false; s.opcional_per_persones = false;
+  const { abans, tot_viatge, dia_original } = s.extra;
+  const extra = { grup: s.extra.grup };
+  if(abans) extra.abans = true;
+  if(tot_viatge){ extra.tot_viatge = true; if(dia_original) extra.dia_original = dia_original; }
+  const n = { id: uuid(), itinerari_id: E.it.id, dia_id: s.dia_id || null, ordre: s.ordre + 0.5, tipus: s.tipus, nom: "", descripcio: "", detalls: "",
+    preu: 0, preu_unitat: s.preu_unitat, opcional: false, opcional_per_persones: false, imatge_url: null, extra, _obert: true };
+  E.serveis.push(n); renumerar(serveisDe(s.dia_id)); repintarLlistaSrv(s.dia_id); brut();
+  const el = document.querySelector(`[data-srv="${n.id}"]`);
+  if(el){ el.scrollIntoView({ behavior: "smooth", block: "center" }); const x = el.querySelector('[data-sc="nom"]'); if(x) x.focus(); }
+  toast(L("Alternativa afegida: posa-li el nom i el preu", "Alternativa añadida: ponle el nombre y el precio"));
+}
+// Un grup amb un sol servei ja no és un grup
+function netejarGrup(k){
+  if(!k) return;
+  const l = E.serveis.filter(x => IT.grup(x) === k);
+  if(l.length === 1){ delete l[0].extra.grup; delete l[0].extra.recomanat; }
+}
+function repintarGrup(k){
+  if(!k) return;
+  new Set(E.serveis.filter(x => IT.grup(x) === k).map(x => x.dia_id || null)).forEach(d => repintarLlistaSrv(d));
+}
+
 function nouServei(diaId, base = {}){
   const s = { id: uuid(), itinerari_id: E.it.id, dia_id: diaId, ordre: serveisDe(diaId).length + 1, tipus: "altre", nom: "", descripcio: "", detalls: "",
     preu: 0, preu_unitat: "persona", opcional: false, opcional_per_persones: false, imatge_url: null, extra: {}, _obert: true, ...base };
@@ -810,11 +856,11 @@ async function carregarActivitat(){
   if(DEMO){
     DEMO_E = IT_DEMO.carregar(null);
     const x = DEMO_E.its.find(i => i.it.id === id);
-    return pintarActivitat(id, DEMO_E.events.filter(e => e.itinerari_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at)), { seleccio: x ? x.it.seleccio : {} });
+    return pintarActivitat(id, DEMO_E.events.filter(e => e.itinerari_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at)), { seleccio: x ? x.it.seleccio : {}, acceptat_at: x ? x.it.acceptat_at : null });
   }
   const [{ data: evs }, { data: it }] = await Promise.all([
     sb.from("it_events").select("*").eq("itinerari_id", id).order("created_at", { ascending: false }).limit(300),
-    sb.from("it_itineraris").select("seleccio,seleccio_at").eq("id", id).single()
+    sb.from("it_itineraris").select("seleccio,seleccio_at,acceptat_at").eq("id", id).single()
   ]);
   pintarActivitat(id, evs, it);
 }
@@ -823,19 +869,29 @@ function pintarActivitat(id, evs, it){
   const sel = (it && it.seleccio) || {};
   const oberts = (evs || []).filter(e => e.tipus === "obert");
   const n = E.it.num_persones;
-  const opc = E.serveis.filter(s => s.opcional);
+  const opc = E.serveis.filter(s => s.opcional && !IT.grup(s));
+  const tr = IT.triats(E.serveis, sel), grups = Object.keys(tr);
   const tCli = IT.totals(E.serveis, sel, n);
   const cops = x => x === 1 ? L("cop", "vez") : L("cops", "veces");
   let h = `<div class="stats">
     ${oberts.length ? `<span class="xip verd">👁 ${L("L'ha obert", "Lo ha abierto")} ${oberts.length} ${cops(oberts.length)}</span><span class="xip">${L("Últim", "Último")}: ${esc(quan(oberts[0].created_at))}</span>` : `<span class="xip">👁 ${L("Encara no l'ha obert", "Todavía no lo ha abierto")}</span>`}
     ${(evs || []).some(e => e.tipus === "pdf") ? `<span class="xip">📄 ${L("Ha descarregat el PDF", "Ha descargado el PDF")}</span>` : ""}
+    ${it && it.acceptat_at ? `<span class="xip verd">✅ ${L("Ha dit «Ho vull així»", "Ha dicho «Lo quiero así»")} · ${esc(quan(it.acceptat_at))}</span>` : ""}
   </div>`;
+  if(grups.length){
+    h += `<h3>${L("Alternatives que té triades", "Alternativas que tiene elegidas")}</h3>` + grups.map(k => {
+      const s = E.serveis.find(x => x.id === tr[k]), tria = sel["g:" + k] && sel["g:" + k].tria === tr[k];
+      return `<div class="doc-fila"><span>🔀 ${esc(IT.nomServei(s) || L("(sense nom)", "(sin nombre)"))}</span><span class="meta">${tria ? L("triada pel client", "elegida por el cliente") : L("la recomanada (encara no ha triat)", "la recomendada (aún no ha elegido)")}</span></div>`;
+    }).join("");
+  }
   if(opc.length){
     h += `<h3>${L("La seva tria d'opcionals ara mateix", "Su elección de opcionales ahora mismo")}</h3>` + opc.map(s => {
       const e = IT.estatOpcional(s, sel, n);
       const txt = s.opcional_per_persones ? (e.persones ? `✅ ${L("per a", "para")} ${e.persones} ${L("de", "de")} ${n}` : `❌ ${L("tret", "quitado")}`) : (e.actiu ? `✅ ${L("inclòs", "incluido")}` : `❌ ${L("tret", "quitado")}`);
       return `<div class="doc-fila"><span>${(IT.TIPUS[s.tipus] || IT.TIPUS.altre).ico} ${esc(IT.nomServei(s))}</span><strong style="font-size:14px">${txt}</strong></div>`;
     }).join("");
+  }
+  if(opc.length || grups.length){
     h += `<p class="meta" style="margin-top:10px">${L("Total amb la seva tria", "Total con su elección")}: <strong>${esc(euros(tCli.total, LANG))}</strong> (${esc(euros(tCli.perPersona, LANG))}/pers.)</p>`;
   }
   $("actResum").innerHTML = h;
@@ -845,6 +901,8 @@ function pintarActivitat(id, evs, it){
     if(e.tipus === "pdf") return `📄 ${L("Ha descarregat el PDF", "Ha descargado el PDF")}`;
     if(e.tipus === "document") return `📎 ${L("Ha obert el document", "Ha abierto el documento")} «${esc((e.detall || {}).document || "")}»`;
     const d = e.detall || {};
+    if(e.tipus === "alternativa" || d.alternativa) return `🔀 ${L("Ha triat", "Ha elegido")} «${esc(d.nom || nomSrv(e))}»`;
+    if(e.tipus === "acceptat" || d.acceptat) return `✅ ${L("Ha dit «Ho vull així»", "Ha dicho «Lo quiero así»")}`;
     if(typeof d.persones === "number" && E.serveis.find(s => s.id === e.servei_id && s.opcional_per_persones))
       return `✋ «${esc(nomSrv(e))}» → ${L("per a", "para")} ${d.persones} ${d.persones === 1 ? L("persona", "persona") : L("persones", "personas")}`;
     return `✋ ${d.actiu ? L("Ha tornat a afegir", "Ha vuelto a añadir") : L("Ha tret", "Ha quitado")} «${esc(nomSrv(e))}»`;
@@ -983,7 +1041,7 @@ $("bibEdTancar").onclick = () => $("dlgBibEd").close();
 
 async function desarABib(s){
   if(!IT.nomServei(s)){ toast(L("Posa-li un nom primer", "Ponle un nombre primero")); return; }
-  const { tot_viatge, dia_original, data, data_arribada, ...extra } = s.extra || {};
+  const { tot_viatge, dia_original, data, data_arribada, grup, recomanat, ...extra } = s.extra || {};
   if(DEMO){
     DEMO_E.bib.push({ id: uuid(), tipus: s.tipus, nom: s.nom, detalls: s.detalls, descripcio: s.descripcio, preu: s.preu || 0, preu_unitat: s.preu_unitat, imatge_url: s.imatge_url || null, extra });
     desarDemo(); toast(L("Desat a la biblioteca 📚", "Guardado en la biblioteca 📚")); return;
@@ -1022,6 +1080,7 @@ const ERR_AG = {
   COLOR_INVALID: ["Algun color no és vàlid.", "Algún color no es válido."],
   EMAIL_INVALID: ["El correu no és vàlid.", "El correo no es válido."],
   EMAIL_JA_EXISTEIX: ["Aquest correu ja té accés (potser en una altra agència).", "Este correo ya tiene acceso (quizá en otra agencia)."],
+  WHATSAPP_INVALID: ["El número de WhatsApp no és vàlid.", "El número de WhatsApp no es válido."],
   NO_A_TU_MATEIX: ["No et pots treure a tu mateixa.", "No te puedes quitar a ti misma."]
 };
 const errAg = e => { const m = String((e && e.message) || e); const k = Object.keys(ERR_AG).find(x => m.includes(x)); return k ? L(...ERR_AG[k]) : L("Error: ", "Error: ") + m; };
@@ -1046,7 +1105,7 @@ function pintarAgencies(){
       <div class="n">${esc(a.nom)}</div>
       <div class="meta">${a.usuaris.length} ${a.usuaris.length === 1 ? L("usuari", "usuario") : L("usuaris", "usuarios")} · ${a.num_itineraris} ${L("itineraris", "itinerarios")}
         · ${a.idioma_fix === "es" ? L("només castellà", "solo castellano") : a.idioma_fix === "ca" ? L("només català", "solo catalán") : L("català i castellà", "catalán y castellano")}</div>
-      <div class="stats" style="margin:6px 0 0">${a.app_itineraris ? `<span class="xip verd">🗺️ ${L("Itineraris", "Itinerarios")}${a.prova_it_fins ? " · " + (diesFins(a.prova_it_fins) >= 1 ? L(`prova: ${diesFins(a.prova_it_fins)} dies`, `prueba: ${diesFins(a.prova_it_fins)} días`) : L("prova acabada", "prueba acabada")) : ""}</span>` : ""}${a.app_itineraris && a.ia_itineraris ? `<span class="xip verd">✨ IA</span>` : ""}${a.app_formularis ? `<span class="xip verd">📝 ${L("Formularis", "Formularios")}</span>` : ""}${!a.app_itineraris && !a.app_formularis ? `<span class="xip coral">${L("Sense cap app", "Sin ninguna app")}</span>` : ""}</div>
+      <div class="stats" style="margin:6px 0 0">${a.app_itineraris ? `<span class="xip verd">🗺️ ${L("Itineraris", "Itinerarios")}${a.prova_it_fins ? " · " + (diesFins(a.prova_it_fins) >= 1 ? L(`prova: ${diesFins(a.prova_it_fins)} dies`, `prueba: ${diesFins(a.prova_it_fins)} días`) : L("prova acabada", "prueba acabada")) : ""}</span>` : ""}${a.app_itineraris && a.ia_itineraris ? `<span class="xip verd">⭐ ${L("Prèmium", "Prémium")}</span>` : ""}${a.app_formularis ? `<span class="xip verd">📝 ${L("Formularis", "Formularios")}</span>` : ""}${!a.app_itineraris && !a.app_formularis ? `<span class="xip coral">${L("Sense cap app", "Sin ninguna app")}</span>` : ""}</div>
     </div>
     <div class="fila-botons" style="flex-direction:column;gap:6px">
       <button class="boto sec petit" type="button" data-ag="${esc(a.id)}">✏️ ${L("Editar", "Editar")}</button>
@@ -1080,12 +1139,13 @@ function editarAgencia(a){
       <div class="camp"><label>${L("Apps que pot fer servir", "Apps que puede usar")}</label>
         <div class="opcions"><label><input type="checkbox" id="agAppIt" ${x.app_itineraris ? "checked" : ""}> 🗺️ ${L("Itineraris", "Itinerarios")}</label>
         <label><input type="checkbox" id="agAppForm" ${x.app_formularis ? "checked" : ""}> 📝 ${L("Formularis de viatgers", "Formularios de viajeros")}</label></div>
-        <div class="opcions" style="margin-top:8px"><label><input type="checkbox" id="agIA" ${x.ia_itineraris ? "checked" : ""}> ✨ ${L("Redactar amb IA als itineraris (prèmium)", "Redactar con IA en los itinerarios (prémium)")}</label></div></div>
+        <div class="opcions" style="margin-top:8px"><label><input type="checkbox" id="agIA" ${x.ia_itineraris ? "checked" : ""}> ⭐ ${L("Itineraris prèmium <span class=\"opc\">(redactar amb IA i alternatives perquè el client triì)</span>", "Itinerarios prémium <span class=\"opc\">(redactar con IA y alternativas para que el cliente elija)</span>")}</label></div></div>
       <div class="camp"><label>${L("Idioma del panell i dels clients", "Idioma del panel y de los clientes")}</label>
         <select id="agIdioma">
           <option value="" ${!x.idioma_fix ? "selected" : ""}>${L("Català i castellà (es tria en cada itinerari)", "Catalán y castellano (se elige en cada itinerario)")}</option>
           <option value="ca" ${x.idioma_fix === "ca" ? "selected" : ""}>${L("Només català", "Solo catalán")}</option>
           <option value="es" ${x.idioma_fix === "es" ? "selected" : ""}>${L("Només castellà", "Solo castellano")}</option></select></div>
+      <div class="camp"><label>${L("WhatsApp de l'agència", "WhatsApp de la agencia")} <span class="opc">(${L("hi arriba el «Ho vull així» dels clients", "le llega el «Lo quiero así» de los clientes")})</span></label><input id="agWa" type="tel" inputmode="tel" value="${esc(x.whatsapp || "")}" placeholder="${L("Ex.: 620 633 078", "Ej.: 620 633 078")}"></div>
       <div class="camp"><label>${L("Correu per als avisos", "Correo para los avisos")} <span class="opc">(${L("quan un client omple un formulari", "cuando un cliente rellena un formulario")})</span></label><input id="agEmail" type="email" value="${esc(x.email_avis || "")}"></div>
       <div class="graella">
         <div><label>${L("Lema en català", "Lema en catalán")} <span class="opc">(${L("opcional", "opcional")})</span></label><input id="agLemaCa" value="${esc(x.lema_ca || "")}"></div>
@@ -1111,7 +1171,7 @@ function editarAgencia(a){
         "La persona entra en el panel con este correo y, la primera vez, pulsa «¿Primera vez? Crear la contraseña». Sirve para las apps marcadas arriba.")}</p>`}`;
     const llegir = () => { x.nom = $("agNom").value; x.idioma_fix = $("agIdioma").value; x.email_avis = $("agEmail").value;
       x.lema_ca = $("agLemaCa").value; x.lema_es = $("agLemaEs").value; x.color = $("agColor").value.toUpperCase(); x.accent = $("agAccent").value.toUpperCase();
-      x.app_itineraris = $("agAppIt").checked; x.app_formularis = $("agAppForm").checked; x.ia_itineraris = $("agIA").checked; };
+      x.app_itineraris = $("agAppIt").checked; x.app_formularis = $("agAppForm").checked; x.ia_itineraris = $("agIA").checked; x.whatsapp = $("agWa").value; };
     $("agLogo").onclick = () => { llegir(); triarLogo(u => { x.logo_url = u; pintar(); }); };
     const tl = $("agTreureLogo"); if(tl) tl.onclick = () => { llegir(); x.logo_url = null; pintar(); };
     $("agDesa").onclick = async () => {
@@ -1121,7 +1181,7 @@ function editarAgencia(a){
       const p = { id, nou: nova, nom: x.nom, email_avis: x.email_avis, idioma_fix: x.idioma_fix || "", lema_ca: x.lema_ca, lema_es: x.lema_es,
         color: x.color, color_fosc: barreja(x.color, "#000000", 0.25), color_clar: barreja(x.color, "#FFFFFF", 0.9),
         accent: x.accent, accent_clar: barreja(x.accent, "#FFFFFF", 0.85), logo_url: x.logo_url || "",
-        app_itineraris: !!x.app_itineraris, app_formularis: !!x.app_formularis, ia_itineraris: !!x.ia_itineraris };
+        app_itineraris: !!x.app_itineraris, app_formularis: !!x.app_formularis, ia_itineraris: !!x.ia_itineraris, whatsapp: x.whatsapp || "" };
       const { error } = await sb.rpc("admin_agencia_desar", { p });
       if(error){ toast(errAg(error)); return; }
       toast(L("Agència desada", "Agencia guardada"));
