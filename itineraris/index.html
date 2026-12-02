@@ -33,7 +33,7 @@
       <div class="total" id="bTotal"></div>
       <div class="pp" id="bPP"></div>
     </div>
-    <button class="boto" id="btnPdf"></button>
+    <div class="botons"><button class="boto sec" id="btnPdf"></button><button class="boto" id="btnVull"></button></div>
   </div>
 </div>
 <div class="toast" id="toast" style="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 18px;border-radius:24px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20"></div>
@@ -48,7 +48,10 @@ const T = {
     noTrobat: "No hem trobat aquest itinerari. Revisa l'enllaç o contacta amb l'agència.",
     noDesat: "No s'ha pogut desar el canvi. Torna-ho a provar.",
     pdfAjuda: "Tria «Desa com a PDF» a la finestra que s'obrirà.",
-    resum: "Resum del preu", preuNota: "Preu calculat amb els serveis opcionals que tens marcats.",
+    resum: "Resum del preu", preuNota: "Preu calculat amb les opcions que tens triades.",
+    triaOpcio: "Tria una opció", triat: "La teva tria", triar: "Triar aquesta", recomanat: "⭐ Recomanat", mateixPreu: "mateix preu", pers: "/pers.",
+    vull: "✅ Ho vull així", vullConfirm: "Avisem l'agència que vols el viatge amb aquesta combinació?", vullOk: "Fet! L'agència ja sap que ho vols així i et contactarà.",
+    waHola: "Hola! Vull el viatge així:", waTriat: "Opció triada", waAmb: "Amb", waSense: "Sense", waTotal: "Total", waEnllac: "Enllaç",
     plegar: "▲ Plegar tots els dies", desplegar: "▼ Desplegar tots els dies",
     locale: "ca-ES"
   },
@@ -60,7 +63,10 @@ const T = {
     noTrobat: "No hemos encontrado este itinerario. Revisa el enlace o contacta con la agencia.",
     noDesat: "No se ha podido guardar el cambio. Vuelve a intentarlo.",
     pdfAjuda: "Elige «Guardar como PDF» en la ventana que se abrirá.",
-    resum: "Resumen del precio", preuNota: "Precio calculado con los servicios opcionales que tienes marcados.",
+    resum: "Resumen del precio", preuNota: "Precio calculado con las opciones que tienes elegidas.",
+    triaOpcio: "Elige una opción", triat: "Tu elección", triar: "Elegir esta", recomanat: "⭐ Recomendado", mateixPreu: "mismo precio", pers: "/pers.",
+    vull: "✅ Lo quiero así", vullConfirm: "¿Avisamos a la agencia de que quieres el viaje con esta combinación?", vullOk: "¡Hecho! La agencia ya sabe que lo quieres así y te contactará.",
+    waHola: "¡Hola! Quiero el viaje así:", waTriat: "Opción elegida", waAmb: "Con", waSense: "Sin", waTotal: "Total", waEnllac: "Enlace",
     plegar: "▲ Plegar todos los días", desplegar: "▼ Desplegar todos los días",
     locale: "es-ES"
   }
@@ -81,7 +87,7 @@ function toast(x){ const e = $("toast"); e.textContent = x; e.style.opacity = 1;
 async function carregar(){
   if(DEMO){
     D = IT_DEMO.publica(PARAMS.get("demo"));
-    D.seleccio = D.seleccio || {};
+    D.seleccio = D.seleccio || {}; D.alternatives = true;
     t = T[D.idioma] || T.ca; N = D.num_persones || 1;
     document.documentElement.lang = D.idioma;
     document.title = (D.titol || "Itinerari") + " · " + D.agencia.nom;
@@ -94,7 +100,8 @@ async function carregar(){
   if(!token){ IT.carregarLogo(null); $("app").innerHTML = `<div class="targeta centre">${esc(T.ca.noTrobat)}<br><br>${esc(T.es.noTrobat)}</div>`; return; }
   const { data, error } = await sb.rpc("it_public_get", { p_token: token });
   if(error || !data){ IT.carregarLogo(null); $("app").innerHTML = `<div class="targeta centre">${esc(T.ca.noTrobat)}<br><br>${esc(T.es.noTrobat)}</div>`; return; }
-  D = data; t = T[D.idioma] || T.ca; N = D.num_persones || 1;
+  D = data; D.seleccio = D.seleccio || {}; t = T[D.idioma] || T.ca; N = D.num_persones || 1;
+  prepararAlternatives();
   document.documentElement.lang = D.idioma;
   document.title = (D.titol || "Itinerari") + " · " + ((D.agencia || {}).nom || "Rimu Viatges");
   IT.aplicarColors(D.agencia);
@@ -107,8 +114,51 @@ async function carregar(){
   sb.rpc("it_public_event", { p_token: token, p_tipus: "obert", p_detall: { dispositiu: (mobil ? "Mòbil" : "Ordinador") + (so ? " · " + so : "") } });
 }
 
+// Sense el pla prèmium no hi ha alternatives: només es mostra l'opció triada (o la recomanada)
+function prepararAlternatives(){
+  if(D.alternatives) return;
+  const tr = IT.triats(D.serveis, D.seleccio);
+  D.serveis = D.serveis.filter(s => !IT.descartat(s, tr)).map(s => { if(!IT.grup(s)) return s; const { grup, recomanat, ...e } = s.extra; return { ...s, extra: e }; });
+}
+const TR = () => IT.triats(D.serveis, D.seleccio);
+// Diferència de preu (per persona) si el client tria aquesta alternativa en lloc de la que té triada
+function htmlDif(s, triada){
+  if(!D.mostrar_preus) return "";
+  const d = (IT.importServei(s, D.seleccio, N) - IT.importServei(triada, D.seleccio, N)) / Math.max(1, N);
+  if(Math.abs(d) < 0.005) return `<span class="alt-dif">= ${esc(t.mateixPreu)}</span>`;
+  return `<span class="alt-dif">${d > 0 ? "+" : "−"}${esc(euros(Math.abs(d), D.idioma))}${N > 1 ? " " + esc(t.pers) : ""}</span>`;
+}
+// Llista de serveis: les alternatives d'un mateix grup surten juntes dins d'un requadre
+function htmlLlista(llista){
+  const fets = new Set();
+  return llista.map(s => {
+    const k = IT.grup(s);
+    if(!k) return htmlServei(s);
+    if(fets.has(k)) return "";
+    fets.add(k);
+    return `<div class="alt-grup"><div class="alt-cap">🔀 ${esc(t.triaOpcio)}</div>${llista.filter(x => IT.grup(x) === k).map(htmlServei).join("")}</div>`;
+  }).join("");
+}
+
 function htmlServei(s){
   const tp = IT.TIPUS[s.tipus] || IT.TIPUS.altre;
+  const k = IT.grup(s);
+  if(k){
+    const tr = TR(), triada = D.serveis.find(x => x.id === tr[k]), esTriada = tr[k] === s.id;
+    const control = esTriada ? `<div class="control-opc"><span class="alt-ok">✓ ${esc(t.triat)}</span></div>`
+      : `<div class="control-opc"><button type="button" class="boto sec petit" data-tria="${s.id}">${esc(t.triar)}</button>${htmlDif(s, triada)}</div>`;
+    return `<div class="servei ${esTriada ? "triada" : "no-triada"}" id="s_${s.id}">
+      <div class="ico" aria-hidden="true">${tp.ico}</div>
+      <div class="cos">
+        <div class="tipus">${esc(tp[D.idioma] || tp.ca)}${s.extra.recomanat ? `<span class="etiq rec">${esc(t.recomanat)}</span>` : ""}</div>
+        <div class="nom">${esc(IT.nomServei(s))}</div>
+        ${IT.htmlExtra(s, D.idioma)}
+        ${s.detalls ? `<div class="det">${text(s.detalls)}</div>` : ""}
+        ${s.descripcio ? `<div class="desc">${text(s.descripcio)}</div>` : ""}
+        ${s.imatge_url ? `<img class="foto" src="${esc(s.imatge_url)}" alt="" loading="lazy">` : ""}
+        ${control}
+      </div></div>`;
+  }
   const e = s.opcional ? IT.estatOpcional(s, D.seleccio, N) : { actiu: true, persones: N };
   let control = "";
   if(s.opcional){
@@ -140,7 +190,7 @@ function pintar(){
   const dates = D.data_inici ? IT.dataCurta(D.data_inici) + (D.data_fi ? " – " + IT.dataCurta(D.data_fi) : "") : "";
   let h = "";
   if(DEMO) h += `<div class="targeta no-print" style="background:var(--coral-clar);border:1px dashed var(--coral);padding:12px 16px;font-size:14px">
-    👀 <strong>${D.idioma === "es" ? "Ejemplo de demostración" : "Exemple de demostració"}</strong> · ${D.idioma === "es" ? "Así es como el cliente ve su itinerario. Puedes quitar y poner opcionales para ver cómo cambia el precio." : "Així és com el client veu el seu itinerari. Pots treure i posar opcionals per veure com canvia el preu."}
+    👀 <strong>${D.idioma === "es" ? "Ejemplo de demostración" : "Exemple de demostració"}</strong> · ${D.idioma === "es" ? "Así es como el cliente ve su itinerario. Puedes elegir el hotel, quitar y poner opcionales y ver cómo cambia el precio." : "Així és com el client veu el seu itinerari. Pots triar l'hotel, treure i posar opcionals i veure com canvia el preu."}
     <div style="margin-top:10px"><a class="boto petit" href="admin.html?demo&prova">🎁 ${D.idioma === "es" ? "Empieza tu mes de prueba gratis" : "Comença el teu mes de prova gratis"}</a></div></div>`;
   h += `<div class="targeta">
     ${D.imatge_portada ? `<img class="portada" src="${esc(D.imatge_portada)}" alt="">` : ""}
@@ -155,13 +205,14 @@ function pintar(){
     ${D.introduccio ? `<div class="it-intro">${text(D.introduccio)}</div>` : ""}
   </div>`;
 
-  const allotTot = D.serveis.filter(s => !s.dia_id && s.tipus === "hotel" && (s.extra || {}).tot_viatge
-    && (!s.opcional || IT.estatOpcional(s, D.seleccio, N).actiu));
+  const trAllot = TR();
+  const allotTot = D.serveis.filter(s => !s.dia_id && s.tipus === "hotel" && (s.extra || {}).tot_viatge && !IT.descartat(s, trAllot)
+    && (IT.grup(s) || !s.opcional || IT.estatOpcional(s, D.seleccio, N).actiu));
   const allotTxt = allotTot.length ? `<p class="allot-dia">🏨 ${esc((IT.TXT[D.idioma] || IT.TXT.ca).allotjament)}: ${allotTot.map(s => esc(s.nom)).join(" / ")}</p>` : "";
   // Serveis de tot el viatge: abans del dia a dia
   const generals = D.serveis.filter(s => !s.dia_id);
   if(generals.length){
-    h += `<div class="targeta"><h2>${esc(t.serveisViatge)}</h2>${generals.map(htmlServei).join("")}</div>`;
+    h += `<div class="targeta"><h2>${esc(t.serveisViatge)}</h2>${htmlLlista(generals)}</div>`;
   }
 
   if(D.dies.length > 1){
@@ -177,9 +228,9 @@ function pintar(){
         <div style="flex:1;min-width:0"><div class="dia-titol">${esc(d.titol)}</div>${D.data_inici ? `<div class="dia-data">${esc(IT.dataDia(D.data_inici, i, D.idioma))}</div>` : ""}</div>
         <span class="fletxa" aria-hidden="true">⌄</span></summary>
       <div class="dia-cos">
-        ${abans.map(htmlServei).join("")}
+        ${htmlLlista(abans)}
         ${d.descripcio ? `<p>${text(d.descripcio)}</p>` : ""}
-        ${despres.map(htmlServei).join("")}
+        ${htmlLlista(despres)}
         ${allotTxt}
       </div></details>`;
   });
@@ -202,7 +253,8 @@ function pintar(){
 
   $("app").innerHTML = h;
   $("app").classList.add("amb-barra");
-  $("btnPdf").textContent = t.pdf;
+  $("btnPdf").textContent = "📄 PDF"; $("btnPdf").title = t.pdf;
+  $("btnVull").textContent = t.vull;
   $("barra").classList.remove("amagat");
   lligar();
   actualitzarTotals();
@@ -264,7 +316,22 @@ async function canviar(id, valor){
   }
 }
 
+// El client tria una alternativa
+async function triar(id){
+  const s = D.serveis.find(x => x.id === id), k = IT.grup(s); if(!k) return;
+  const abans = D.seleccio["g:" + k];
+  D.seleccio["g:" + k] = { tria: id };
+  const y = window.scrollY; pintar(); window.scrollTo(0, y);
+  if(DEMO){ IT_DEMO.desarSeleccio(D._id, D.seleccio); IT_DEMO.afegirEvent(D._id, "alternativa", { nom: IT.nomServei(s) }); return; }
+  const { error } = await sb.rpc("it_public_tria", { p_token: token, p_servei: id });
+  if(error){
+    if(abans === undefined) delete D.seleccio["g:" + k]; else D.seleccio["g:" + k] = abans;
+    const y2 = window.scrollY; pintar(); window.scrollTo(0, y2); toast(t.noDesat);
+  }
+}
+
 function lligar(){
+  document.querySelectorAll("[data-tria]").forEach(b => b.onclick = () => triar(b.dataset.tria));
   document.querySelectorAll("[data-opc]").forEach(i => i.onchange = () => canviar(i.dataset.opc, i.checked));
   document.querySelectorAll("[data-menys]").forEach(b => b.onclick = () => {
     const s = D.serveis.find(x => x.id === b.dataset.menys);
@@ -280,6 +347,28 @@ $("btnPdf").onclick = () => {
   if(DEMO) IT_DEMO.afegirEvent(D._id, "pdf", {}); else sb.rpc("it_public_event", { p_token: token, p_tipus: "pdf", p_detall: {} });
   toast(t.pdfAjuda);
   setTimeout(() => window.print(), 600);
+};
+
+// «Ho vull així»: l'agència ho veu al panell i, si té WhatsApp, li arriba el resum
+function resumWA(){
+  const tr = TR(), l = [t.waHola, "«" + D.titol + "»", ""];
+  D.serveis.forEach(s => {
+    if(IT.grup(s)){ if(tr[IT.grup(s)] === s.id) l.push(`• ${t.waTriat}: ${IT.nomServei(s)}`); return; }
+    if(!s.opcional) return;
+    const e = IT.estatOpcional(s, D.seleccio, N);
+    l.push(`• ${e.actiu ? t.waAmb : t.waSense}: ${IT.nomServei(s)}${s.opcional_per_persones && e.actiu && e.persones < N ? " (" + t.persones(e.persones) + ")" : ""}`);
+  });
+  if(D.mostrar_preus){ const x = IT.totals(D.serveis, D.seleccio, N); l.push("", `${t.waTotal}: ${euros(x.total, D.idioma)} (${euros(x.perPersona, D.idioma)} ${t.perPersona})`); }
+  l.push("", `${t.waEnllac}: ${location.href}`);
+  return l.join("\n");
+}
+$("btnVull").onclick = () => {
+  if(!confirm(t.vullConfirm)) return;
+  const num = String((D.agencia || {}).whatsapp || "").replace(/\D/g, "");
+  if(DEMO) IT_DEMO.afegirEvent(D._id, "acceptat", {});
+  else sb.rpc("it_public_acceptar", { p_token: token }).then(({ error }) => { if(error && !num) toast(t.noDesat); });
+  if(num && !DEMO) window.open("https://wa.me/" + (num.length === 9 ? "34" + num : num) + "?text=" + encodeURIComponent(resumWA()), "_blank");
+  else toast(t.vullOk);
 };
 
 carregar();
