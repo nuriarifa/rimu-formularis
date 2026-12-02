@@ -1,7 +1,7 @@
 // Dades de la DEMOSTRACIÓ (admin.html?demo i index.html?demo).
 // Res d'això va a la base de dades: es guarda només al navegador de qui prova la demo.
 window.IT_DEMO = (function(){
-  const CLAU = "it_demo_v2";
+  const CLAU = "it_demo_v3";
   const AGENCIA = {
     id: "rimu", nom: "Rimu Viatges", idioma_fix: null,
     color: "#3D698E", color_fosc: "#2C5274", color_clar: "#EAF1F7", accent: "#E79893", accent_clar: "#FBEDEC",
@@ -40,10 +40,10 @@ window.IT_DEMO = (function(){
     const serveis = [
       { id: "demo-s1", dia_id: null, ordre: 1, tipus: "hotel", nom: "Hotel Artemide", detalls: t("3 nits · Habitació doble", "3 noches · Habitación doble"),
         descripcio: t("Hotel elegant a la Via Nazionale, a pocs minuts a peu de la Fontana di Trevi.", "Hotel elegante en la Via Nazionale, a pocos minutos a pie de la Fontana di Trevi."),
-        preu: 240, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 4, regim: "ad", tot_viatge: true, grup: "demo-g-hotel", recomanat: true } },
+        preu: 240, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 4, regim: "ad", regims: { mp: 45, ti: 120 }, tot_viatge: true, grup: "demo-g-hotel", recomanat: true } },
       { id: "demo-s1b", dia_id: null, ordre: 1.2, tipus: "hotel", nom: "Hotel Santa Maria", detalls: t("3 nits · Habitació doble", "3 noches · Habitación doble"),
         descripcio: t("Hotel amb encant i pati enjardinat, al cor del Trastevere.", "Hotel con encanto y patio ajardinado, en el corazón del Trastevere."),
-        preu: 180, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 3, regim: "ad", tot_viatge: true, grup: "demo-g-hotel" } },
+        preu: 180, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 3, regim: "ad", regims: { mp: 35 }, tot_viatge: true, grup: "demo-g-hotel" } },
       { id: "demo-s1c", dia_id: null, ordre: 1.4, tipus: "hotel", nom: "Hotel Hassler Roma", detalls: t("3 nits · Habitació doble superior", "3 noches · Habitación doble superior"),
         descripcio: t("Luxe clàssic al capdamunt de la Piazza di Spagna, amb vistes a tota la ciutat.", "Lujo clásico en lo alto de la Piazza di Spagna, con vistas a toda la ciudad."),
         preu: 690, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 5, regim: "ad", tot_viatge: true, grup: "demo-g-hotel" } },

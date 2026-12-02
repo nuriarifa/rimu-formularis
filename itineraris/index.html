@@ -51,6 +51,7 @@ const T = {
     resum: "Resum del preu", preuNota: "Preu calculat amb les opcions que tens triades.",
     triaOpcio: "Tria una opció", triat: "La teva tria", triar: "Triar aquesta", recomanat: "⭐ Recomanat", mateixPreu: "mateix preu", pers: "/pers.",
     vull: "✅ Ho vull així", vullConfirm: "Avisem l'agència que vols el viatge amb aquesta combinació?", vullOk: "Fet! L'agència ja sap que ho vols així i et contactarà.",
+    regim: "Règim", waRegim: "Règim a",
     waHola: "Hola! Vull el viatge així:", waTriat: "Opció triada", waAmb: "Amb", waSense: "Sense", waTotal: "Total", waEnllac: "Enllaç",
     plegar: "▲ Plegar tots els dies", desplegar: "▼ Desplegar tots els dies",
     locale: "ca-ES"
@@ -66,6 +67,7 @@ const T = {
     resum: "Resumen del precio", preuNota: "Precio calculado con las opciones que tienes elegidas.",
     triaOpcio: "Elige una opción", triat: "Tu elección", triar: "Elegir esta", recomanat: "⭐ Recomendado", mateixPreu: "mismo precio", pers: "/pers.",
     vull: "✅ Lo quiero así", vullConfirm: "¿Avisamos a la agencia de que quieres el viaje con esta combinación?", vullOk: "¡Hecho! La agencia ya sabe que lo quieres así y te contactará.",
+    regim: "Régimen", waRegim: "Régimen en",
     waHola: "¡Hola! Quiero el viaje así:", waTriat: "Opción elegida", waAmb: "Con", waSense: "Sin", waTotal: "Total", waEnllac: "Enlace",
     plegar: "▲ Plegar todos los días", desplegar: "▼ Desplegar todos los días",
     locale: "es-ES"
@@ -118,7 +120,7 @@ async function carregar(){
 function prepararAlternatives(){
   if(D.alternatives) return;
   const tr = IT.triats(D.serveis, D.seleccio);
-  D.serveis = D.serveis.filter(s => !IT.descartat(s, tr)).map(s => { if(!IT.grup(s)) return s; const { grup, recomanat, ...e } = s.extra; return { ...s, extra: e }; });
+  D.serveis = D.serveis.filter(s => !IT.descartat(s, tr)).map(s => { if(!IT.grup(s) && !(s.extra || {}).regims) return s; const { grup, recomanat, regims, ...e } = s.extra; return { ...s, extra: e }; });
 }
 const TR = () => IT.triats(D.serveis, D.seleccio);
 // Diferència de preu (per persona) si el client tria aquesta alternativa en lloc de la que té triada
@@ -127,6 +129,20 @@ function htmlDif(s, triada){
   const d = (IT.importServei(s, D.seleccio, N) - IT.importServei(triada, D.seleccio, N)) / Math.max(1, N);
   if(Math.abs(d) < 0.005) return `<span class="alt-dif">= ${esc(t.mateixPreu)}</span>`;
   return `<span class="alt-dif">${d > 0 ? "+" : "−"}${esc(euros(Math.abs(d), D.idioma))}${N > 1 ? " " + esc(t.pers) : ""}</span>`;
+}
+// Règims que pot triar el client dins d'un hotel, amb la diferència de preu
+function htmlRegims(s){
+  const o = IT.regimsOpc(s); if(!o) return "";
+  const base = s.extra.regim, triat = IT.regimTriat(s, D.seleccio);
+  const supl = k => k === base ? 0 : (Number(o[k]) || 0);
+  const pp = v => s.preu_unitat === "grup" ? v / Math.max(1, N) : v;
+  const claus = [base, ...Object.keys(IT.REGIMS).filter(k => k !== base && o[k] !== undefined)];
+  return `<div class="regims"><span class="det" style="width:100%;margin:0">🍽️ ${esc(t.regim)}:</span>${claus.map(k => {
+    const nom = (IT.REGIMS[k] || {})[D.idioma] || (IT.REGIMS[k] || {}).ca || k;
+    const d = pp(supl(k) - supl(triat));
+    const dif = k === triat || !D.mostrar_preus || Math.abs(d) < 0.005 ? "" : `<small>${d > 0 ? "+" : "−"}${esc(euros(Math.abs(d), D.idioma))}${N > 1 ? " " + esc(t.pers) : ""}</small>`;
+    return `<button type="button" class="${k === triat ? "triat" : ""}" data-regim="${s.id}" data-r="${k}">${k === triat ? "✓ " : ""}${esc(nom)}${dif}</button>`;
+  }).join("")}</div>`;
 }
 // Llista de serveis: les alternatives d'un mateix grup surten juntes dins d'un requadre
 function htmlLlista(llista){
@@ -152,7 +168,7 @@ function htmlServei(s){
       <div class="cos">
         <div class="tipus">${esc(tp[D.idioma] || tp.ca)}${s.extra.recomanat ? `<span class="etiq rec">${esc(t.recomanat)}</span>` : ""}</div>
         <div class="nom">${esc(IT.nomServei(s))}</div>
-        ${IT.htmlExtra(s, D.idioma)}
+        ${IT.htmlExtra(s, D.idioma)}${htmlRegims(s)}
         ${s.detalls ? `<div class="det">${text(s.detalls)}</div>` : ""}
         ${s.descripcio ? `<div class="desc">${text(s.descripcio)}</div>` : ""}
         ${s.imatge_url ? `<img class="foto" src="${esc(s.imatge_url)}" alt="" loading="lazy">` : ""}
@@ -178,7 +194,7 @@ function htmlServei(s){
     <div class="cos">
       <div class="tipus">${esc(tp[D.idioma] || tp.ca)}${s.opcional ? `<span class="etiq opc">${esc(t.opcional)}</span>` : ""}</div>
       <div class="nom">${esc(IT.nomServei(s))}${persTxt}</div>
-      ${IT.htmlExtra(s, D.idioma)}
+      ${IT.htmlExtra(s, D.idioma)}${e.actiu ? htmlRegims(s) : ""}
       ${s.detalls ? `<div class="det">${text(s.detalls)}</div>` : ""}
       ${s.descripcio ? `<div class="desc">${text(s.descripcio)}</div>` : ""}
       ${s.imatge_url ? `<img class="foto" src="${esc(s.imatge_url)}" alt="" loading="lazy">` : ""}
@@ -330,8 +346,23 @@ async function triar(id){
   }
 }
 
+// El client tria el règim d'un hotel
+async function triarRegim(id, r){
+  const s = D.serveis.find(x => x.id === id); if(!s || IT.regimTriat(s, D.seleccio) === r) return;
+  const abans = D.seleccio["r:" + id];
+  D.seleccio["r:" + id] = { regim: r };
+  const y = window.scrollY; pintar(); window.scrollTo(0, y);
+  if(DEMO){ IT_DEMO.desarSeleccio(D._id, D.seleccio); IT_DEMO.afegirEvent(D._id, "regim", { nom: IT.nomServei(s), regim: r }); return; }
+  const { error } = await sb.rpc("it_public_regim", { p_token: token, p_servei: id, p_regim: r });
+  if(error){
+    if(abans === undefined) delete D.seleccio["r:" + id]; else D.seleccio["r:" + id] = abans;
+    const y2 = window.scrollY; pintar(); window.scrollTo(0, y2); toast(t.noDesat);
+  }
+}
+
 function lligar(){
   document.querySelectorAll("[data-tria]").forEach(b => b.onclick = () => triar(b.dataset.tria));
+  document.querySelectorAll("[data-regim]").forEach(b => b.onclick = () => triarRegim(b.dataset.regim, b.dataset.r));
   document.querySelectorAll("[data-opc]").forEach(i => i.onchange = () => canviar(i.dataset.opc, i.checked));
   document.querySelectorAll("[data-menys]").forEach(b => b.onclick = () => {
     const s = D.serveis.find(x => x.id === b.dataset.menys);
@@ -353,7 +384,9 @@ $("btnPdf").onclick = () => {
 function resumWA(){
   const tr = TR(), l = [t.waHola, "«" + D.titol + "»", ""];
   D.serveis.forEach(s => {
-    if(IT.grup(s)){ if(tr[IT.grup(s)] === s.id) l.push(`• ${t.waTriat}: ${IT.nomServei(s)}`); return; }
+    const reg = () => { if(IT.regimsOpc(s)){ const r = IT.regimTriat(s, D.seleccio); l.push(`• ${t.waRegim} ${IT.nomServei(s)}: ${(IT.REGIMS[r] || {})[D.idioma] || r}`); } };
+    if(IT.grup(s)){ if(tr[IT.grup(s)] === s.id){ l.push(`• ${t.waTriat}: ${IT.nomServei(s)}`); reg(); } return; }
+    if(!s.opcional || IT.estatOpcional(s, D.seleccio, N).actiu) reg();
     if(!s.opcional) return;
     const e = IT.estatOpcional(s, D.seleccio, N);
     l.push(`• ${e.actiu ? t.waAmb : t.waSense}: ${IT.nomServei(s)}${s.opcional_per_persones && e.actiu && e.persones < N ? " (" + t.persones(e.persones) + ")" : ""}`);
