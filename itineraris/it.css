@@ -44,6 +44,13 @@
 .alt-dif{font-weight:700;font-size:14px;color:var(--gris)}
 .etiq.rec{background:#FFF4D6;color:#8A6400}
 .etiq.alt{background:var(--blau-clar);color:var(--blau)}
+.trams{font-size:13px;color:var(--gris);margin-top:4px;border-left:3px solid var(--linia);padding-left:10px}
+.trams div{margin:2px 0}
+/* Règims d'un hotel */
+.regims{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.regims button{font:inherit;font-size:13px;border:1px solid var(--linia);background:#fff;border-radius:20px;padding:5px 11px;cursor:pointer;color:var(--text)}
+.regims button.triat{border-color:var(--blau);background:var(--blau);color:#fff;font-weight:700}
+.regims button small{color:var(--gris);font-weight:700;margin-left:4px;white-space:nowrap}
 .barra-total .botons{display:flex;gap:8px;align-items:center}
 .barra-total .botons .boto{padding:10px 12px;font-size:14px;white-space:nowrap}
 .interruptor{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin:0}
@@ -89,6 +96,7 @@
   .servei.tret,.alt-grup .servei.no-triada{display:none}
   .alt-grup{border:0;padding:0;margin:0}
   .alt-cap{display:none}
+  .regims button:not(.triat){display:none}
   .servei img.foto{max-height:150px}
   .portada{max-height:200px}
   .dia-cap,.dia-num,.etiq{-webkit-print-color-adjust:exact;print-color-adjust:exact}

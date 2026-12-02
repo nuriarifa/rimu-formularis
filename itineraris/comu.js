@@ -17,9 +17,25 @@ window.IT = (function(){
     return new Intl.NumberFormat(idioma === "es" ? "es-ES" : "ca-ES", { style: "currency", currency: "EUR" }).format(num(v));
   }
 
+  // ---- Règims d'un allotjament (pla prèmium): extra.regim és el base i extra.regims = { mp: 45, ti: 120 } els suplements ----
+  // (el suplement va en la mateixa unitat que el preu de l'hotel: per persona o total)
+  const regimsOpc = s => (s && s.tipus === "hotel" && s.extra && s.extra.regim && s.extra.regims && Object.keys(s.extra.regims).length) ? s.extra.regims : null;
+  function regimTriat(s, seleccio){
+    const o = regimsOpc(s); if(!o) return (s.extra || {}).regim || "";
+    const t = ((seleccio || {})["r:" + s.id] || {}).regim;
+    return t && (t === s.extra.regim || o[t] !== undefined) ? t : s.extra.regim;
+  }
+  function suplementRegim(s, seleccio){
+    const o = regimsOpc(s); if(!o) return 0;
+    const r = regimTriat(s, seleccio);
+    return r === s.extra.regim ? 0 : (Number(o[r]) || 0);
+  }
+  const preuEf = (s, seleccio) => (Number(s.preu) || 0) + suplementRegim(s, seleccio);
+
   // Preu d'un servei per a una persona
-  function preuPersona(s, n){
-    return s.preu_unitat === "grup" ? (Number(s.preu) || 0) / Math.max(1, n) : (Number(s.preu) || 0);
+  function preuPersona(s, n, seleccio){
+    const p = preuEf(s, seleccio);
+    return s.preu_unitat === "grup" ? p / Math.max(1, n) : p;
   }
 
   // Estat d'un opcional segons la tria del client (per defecte: inclòs per a tothom)
@@ -50,11 +66,12 @@ window.IT = (function(){
   // Import d'un servei tenint en compte la tria (tr = resultat de triats(); les alternatives no triades valen 0)
   function importServei(s, seleccio, n, tr){
     if(descartat(s, tr)) return 0;
-    const base = s.preu_unitat === "grup" ? (Number(s.preu) || 0) : (Number(s.preu) || 0) * n;
+    const p = preuEf(s, seleccio);
+    const base = s.preu_unitat === "grup" ? p : p * n;
     if(!s.opcional || grup(s)) return base;
     const e = estatOpcional(s, seleccio, n);
     if(!e.actiu) return 0;
-    if(s.opcional_per_persones) return preuPersona(s, n) * e.persones;
+    if(s.opcional_per_persones) return preuPersona(s, n, seleccio) * e.persones;
     return base;
   }
 
@@ -130,11 +147,33 @@ window.IT = (function(){
     altre:      { ca: "Altre",      es: "Otro" }
   };
   const TXT = {
-    ca: { cabina: "Maleta de cabina", facturada: "Maleta facturada", totViatge: "Tot el viatge", allotjament: "Allotjament", inici: "Hora d'inici", recollida: "Hora de recollida" },
-    es: { cabina: "Maleta de cabina", facturada: "Maleta facturada", totViatge: "Todo el viaje", allotjament: "Alojamiento", inici: "Hora de inicio", recollida: "Hora de recogida" }
+    ca: { cabina: "Maleta de cabina", facturada: "Maleta facturada", totViatge: "Tot el viatge", allotjament: "Allotjament", inici: "Hora d'inici", recollida: "Hora de recollida", escala: n => n === 1 ? "1 escala" : n + " escales", a: "a", directe: "Directe" },
+    es: { cabina: "Maleta de cabina", facturada: "Maleta facturada", totViatge: "Todo el viaje", allotjament: "Alojamiento", inici: "Hora de inicio", recollida: "Hora de recogida", escala: n => n === 1 ? "1 escala" : n + " escalas", a: "en", directe: "Directo" }
   };
   const ex = s => s.extra || {};
-  function rutaVol(e){ return [e.origen, e.desti].filter(Boolean).join(" → "); }
+  // Vols amb escala: el primer tram són els camps normals i la resta van a extra.trams
+  const trams = e => [e, ...(Array.isArray(e.trams) ? e.trams : [])];
+  const darrer = e => { const t = trams(e); return t[t.length - 1]; };
+  function rutaVol(e){ return [e.origen, darrer(e).desti].filter(Boolean).join(" → "); }
+  // Minuts entre l'arribada d'un tram i la sortida del següent
+  function minutsEscala(a, b){
+    if(!a.arribada || !b.sortida) return null;
+    const m = h => { const [x, y] = h.split(":").map(Number); return x * 60 + y; };
+    let d = m(b.sortida) - m(a.arribada);
+    if(a.data && b.data){
+      const arr = new Date(a.data + "T12:00:00"); if(a.data_arribada) arr.setDate(arr.getDate() + 1);
+      d += Math.round((new Date(b.data + "T12:00:00") - arr) / 86400000) * 1440;
+    } else if(d < 0) d += 1440;
+    return d >= 0 ? d : null;
+  }
+  const durada = m => Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+  // Dies que passen entre la sortida del primer tram i l'arribada de l'últim
+  function diesArribada(e){
+    const t = trams(e), u = t[t.length - 1];
+    if(t.length === 1) return e.data_arribada ? 1 : 0;
+    if(e.data && u.data) return Math.round((new Date(u.data + "T12:00:00") - new Date(e.data + "T12:00:00")) / 86400000) + (u.data_arribada ? 1 : 0);
+    return t.filter(x => x.data_arribada).length;
+  }
   // Nom que es mostra d'un servei (els vols sense nom fan servir la ruta)
   function nomServei(s){ return s.nom || (s.tipus === "vol" ? rutaVol(ex(s)) : "") || ""; }
   function dataLlarga(iso, idioma){
@@ -145,12 +184,20 @@ window.IT = (function(){
   function htmlExtra(s, idioma){
     const e = ex(s), L = TXT[idioma] || TXT.ca, out = [];
     if(s.tipus === "vol"){
-      const cap = [e.numero && e.numero.toUpperCase(), e.companyia].filter(Boolean).join(" · ");
+      const t = trams(e), u = t[t.length - 1], n = diesArribada(e);
+      const nums = t.map(x => x.numero && x.numero.toUpperCase()).filter(Boolean).join(" + ");
+      const cias = [...new Set(t.map(x => x.companyia).filter(Boolean))].join(" / ");
+      const cap = [nums, cias].filter(Boolean).join(" · ");
       if(cap) out.push(`<div class="det"><strong>${esc(cap)}</strong></div>`);
-      const ruta = e.sortida || e.arribada
-        ? `${e.origen ? e.origen + " " : ""}${e.sortida || ""} → ${e.desti ? e.desti + " " : ""}${e.arribada || ""}${e.data_arribada ? " (+1)" : ""}` : "";
+      const ruta = e.sortida || u.arribada
+        ? `${e.origen ? e.origen + " " : ""}${e.sortida || ""} → ${u.desti ? u.desti + " " : ""}${u.arribada || ""}${n ? ` (+${n})` : ""}` : "";
       const hores = [dataLlarga(e.data, idioma), ruta].filter(Boolean).join(" · ");
       if(hores) out.push(`<div class="det">🕑 ${esc(hores)}</div>`);
+      if(t.length > 1){
+        const esc_ = t.slice(0, -1).map((x, i) => { const m = minutsEscala(x, t[i + 1]); return `${x.desti || "?"}${m !== null ? " (" + durada(m) + ")" : ""}`; });
+        out.push(`<div class="det">🔁 <strong>${esc(L.escala(t.length - 1))}</strong> ${esc(L.a)} ${esc(esc_.join(", "))}</div>`);
+        out.push(`<div class="trams">${t.map(x => `<div>✈️ ${esc([x.numero && x.numero.toUpperCase(), x.companyia].filter(Boolean).join(" · "))}${x.numero || x.companyia ? " · " : ""}${esc(dataLlarga(x.data, idioma))}${x.data ? " · " : ""}${esc(x.origen || "")} ${esc(x.sortida || "")} → ${esc(x.desti || "")} ${esc(x.arribada || "")}${x.data_arribada ? " (+1)" : ""}</div>`).join("")}</div>`);
+      }
       const mal = [];
       if(e.cabina) mal.push(`🎒 ${L.cabina}${e.cabina_kg ? " " + esc(e.cabina_kg) + " kg" : ""}`);
       if(e.facturada) mal.push(`🧳 ${L.facturada}${e.facturada_kg ? " " + esc(e.facturada_kg) + " kg" : ""}`);
@@ -163,7 +210,7 @@ window.IT = (function(){
       const parts = [];
       if(e.estrelles) parts.push(`<span class="estrelles">${"★".repeat(Math.min(5, e.estrelles))}</span>`);
       if(e.allotjament && ALLOTJAMENTS[e.allotjament]) parts.push(esc(ALLOTJAMENTS[e.allotjament][idioma] || ALLOTJAMENTS[e.allotjament].ca));
-      if(e.regim && REGIMS[e.regim]) parts.push(esc(REGIMS[e.regim][idioma] || REGIMS[e.regim].ca));
+      if(e.regim && REGIMS[e.regim] && !regimsOpc(s)) parts.push(esc(REGIMS[e.regim][idioma] || REGIMS[e.regim].ca));
       if(e.tot_viatge) parts.push(esc(L.totViatge));
       if(parts.length) out.push(`<div class="xips-srv">${parts.map(x => `<span>${x}</span>`).join("")}</div>`);
     } else if(e.tot_viatge){
@@ -208,5 +255,5 @@ window.IT = (function(){
     });
   }
 
-  return { carregarLogo, TOT_VIATGE, REGIMS, ALLOTJAMENTS, TXT, nomServei, rutaVol, htmlExtra, INFO, AVISOS, valorInfo, llista, TIPUS, esc, text, num, euros, preuPersona, estatOpcional, importServei, totals, grup, triats, descartat, dataDia, dataCurta, aplicarColors };
+  return { carregarLogo, TOT_VIATGE, REGIMS, ALLOTJAMENTS, TXT, nomServei, rutaVol, htmlExtra, INFO, AVISOS, valorInfo, llista, TIPUS, esc, text, num, euros, preuPersona, estatOpcional, importServei, totals, grup, triats, descartat, regimsOpc, regimTriat, suplementRegim, trams, darrer, minutsEscala, durada, dataDia, dataCurta, aplicarColors };
 })();
