@@ -143,6 +143,8 @@
     if(!u.te_compte) estat = `<span class="xip coral">⚠️ ${L("Encara no ha creat la contrasenya", "Todavía no ha creado la contraseña")}</span>`;
     else if(!u.ha_entrat) estat = `<span class="xip coral">⚠️ ${L("Encara no ha entrat mai", "Todavía no ha entrado nunca")}</span>`;
     else estat = `<span class="xip ${u.viatges ? "verd" : "blau"}">👤 ${L("Última entrada", "Última entrada")}: ${quan(u.ultima_entrada)}</span>`;
+    if(a.id !== "rimu" && (!u.te_compte || !u.ha_entrat) && (a.usuaris || []).length)
+      estat += ` <button class="mini" type="button" data-recorda="${esc(a.id)}">✉️ ${L("Enviar-li un recordatori", "Enviarle un recordatorio")}</button>`;
     const xifres = [
       [u.viatges, L(`${u.viatges} viatges (${u.publicats} publicats)`, `${u.viatges} viajes (${u.publicats} publicados)`)],
       [u.clients, L(`${u.clients} clients (${u.clients_app} han entrat a l'app)`, `${u.clients} clientes (${u.clients_app} han entrado en la app)`)],
@@ -155,7 +157,8 @@
     const res = u.te_compte && u.ha_entrat && !xifres.length ? L("Encara no ha creat res.", "Todavía no ha creado nada.") : xifres.join(" · ");
     return `<div style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--fons, #f6f7f9)">
       <div class="fila" style="gap:8px;align-items:center;flex-wrap:wrap">${estat}</div>
-      ${res || canvi ? `<div class="meta" style="margin-top:6px">📊 ${res}${canvi}</div>` : ""}</div>`;
+      ${res || canvi ? `<div class="meta" style="margin-top:6px">📊 ${res}${canvi}</div>` : ""}
+      <div data-recbenv="${esc(a.id)}"></div></div>`;
   }
 
   // ---- Estat de cada agència (per a les pestanyes) ----
@@ -254,6 +257,12 @@
 
   // Botons i desplegables de dins de cada fitxa
   function lligaAgs(){
+    $("agLlista").querySelectorAll("[data-recorda]").forEach(b => b.onclick = () => {
+      const a = AGS.find(x => x.id === b.dataset.recorda);
+      const app = ["anonta", "formularis", "itineraris"].find(k => (a[k] || {}).actiu) || "anonta";
+      benvinguda({ nom: a.nom, email: a.usuaris[0], app, idioma: "es", fins: (a[app] || {}).prova_fins || null,
+                   recorda: true, dins: $("agLlista").querySelector(`[data-recbenv="${CSS.escape(a.id)}"]`) });
+    });
     $("agLlista").querySelectorAll("select[data-tarifa]").forEach(sel => sel.onchange = async () => {
       const a = AGS.find(x => x.id === sel.dataset.tarifa);
       const { error } = await sb.rpc("ag_canviar_tarifa", { p_agencia: a.id, p_tarifa: sel.value });
@@ -362,7 +371,7 @@
 
   // Missatge per enviar a l'agència quan ja té l'app activada (tothom entra pel panell d'Anonta)
   function benvinguda(s){
-    const fins = new Date(); fins.setDate(fins.getDate() + 30);
+    const fins = s.fins ? new Date(s.fins + "T12:00:00") : new Date(); if(!s.fins) fins.setDate(fins.getDate() + 30);
     const url = new URL("admin.html", location.href).href.split("?")[0].split("#")[0];
     const es = s.idioma ? s.idioma !== "ca" : true;
     const data = fins.toLocaleDateString(es ? "es-ES" : "ca-ES");
@@ -374,7 +383,7 @@
             : `Hola! Ja tens activat ${app} per a ${s.agencia_existent} a Anonta. Entra al teu panell amb el mateix correu i la mateixa contrasenya de sempre:\n${url}#apps\n\n`
               + `La teva prova gratuïta dura fins al ${data}. Si tens qualsevol dubte, respon aquest correu o escriu-nos des d'anonta.es.\n\nUna abraçada,\nL'equip d'Anonta`)
       : es
-        ? `¡Hola! Ya tienes listo el espacio de ${s.nom} en Anonta, con ${app}, tu logo y tus colores. 🎉\n\n`
+        ? `¡Hola! Ya tienes listo el espacio de ${s.nom} en Anonta${s.app === "anonta" ? ", con" : `, con ${app},`} tu logo y tus colores. 🎉\n\n`
           + `Para entrar:\n`
           + `1. Ve a: ${url}\n`
           + `2. Escribe tu correo (${s.email}) y la contraseña que quieras, y pulsa «¿Primera vez? Crear la contraseña».\n`
@@ -382,7 +391,7 @@
           + `Si algún día no recuerdas la contraseña, pulsa «He olvidado la contraseña» en la misma pantalla.\n\n`
           + `Desde el panel, en «Mis apps», también puedes probar nuestras otras apps.\n\n`
           + `Tu prueba gratuita dura hasta el ${data}. Si tienes cualquier duda, responde a este correo o escríbenos desde anonta.es.\n\nUn saludo,\nEl equipo de Anonta`
-        : `Hola! Ja tens a punt l'espai de ${s.nom} a Anonta, amb ${app}, el teu logo i els teus colors. 🎉\n\n`
+        : `Hola! Ja tens a punt l'espai de ${s.nom} a Anonta${s.app === "anonta" ? ", amb" : `, amb ${app},`} el teu logo i els teus colors. 🎉\n\n`
           + `Per entrar-hi:\n`
           + `1. Ves a: ${url}\n`
           + `2. Escriu el teu correu (${s.email}) i la contrasenya que vulguis, i prem «Primer cop? Crear la contrasenya».\n`
@@ -390,16 +399,20 @@
           + `Si algun dia no recordes la contrasenya, prem «He oblidat la contrasenya» a la mateixa pantalla.\n\n`
           + `Des del panell, a «Les meves apps», també pots provar les nostres altres apps.\n\n`
           + `La teva prova gratuïta dura fins al ${data}. Si tens qualsevol dubte, respon aquest correu o escriu-nos des d'anonta.es.\n\nUna abraçada,\nL'equip d'Anonta`;
-    const b = $("benvinguda");
+    const b = s.dins || $("benvinguda");
     b.innerHTML = `<div style="margin-top:12px;border-top:1px solid var(--linia);padding-top:12px">
-      <div class="ok"><strong>${L("Fet!", "¡Hecho!")}</strong> ${L("Envia-li aquest missatge perquè hi pugui entrar:", "Envíale este mensaje para que pueda entrar:")}</div>
+      ${s.recorda ? `<div class="fila" style="align-items:center;gap:8px"><b style="flex:1">✉️ ${L("Recordatori per entrar a la prova", "Recordatorio para entrar en la prueba")}</b>
+          <select id="selIdBenv" style="width:auto"><option value="es"${es ? " selected" : ""}>Castellano</option><option value="ca"${es ? "" : " selected"}>Català</option></select></div>`
+        : `<div class="ok"><strong>${L("Fet!", "¡Hecho!")}</strong> ${L("Envia-li aquest missatge perquè hi pugui entrar:", "Envíale este mensaje para que pueda entrar:")}</div>`}
       <textarea id="tBenv" rows="12" style="margin-top:10px;font-size:13.5px">${esc(text)}</textarea>
       <div class="ajuda">${L("Si vols, el pots retocar abans d'enviar-lo.", "Si quieres, puedes retocarlo antes de enviarlo.")}</div>
       <div class="fila" style="margin-top:10px">
         <button class="boto petit" type="button" id="bCorreuBenv">✉️ ${L("Enviar per correu", "Enviar por correo")}</button>
         <button class="boto sec petit" type="button" id="bCopiaBenv">${L("Copiar el missatge", "Copiar el mensaje")}</button></div></div>`;
     b.classList.remove("amagat");
-    const assumpte = es ? "Tu prueba de Anonta ya está lista" : "La teva prova d'Anonta ja està a punt";
+    const assumpte = s.recorda ? (es ? "Recordatorio: tu prueba de Anonta te está esperando" : "Recordatori: la teva prova d'Anonta t'està esperant")
+      : es ? "Tu prueba de Anonta ya está lista" : "La teva prova d'Anonta ja està a punt";
+    if(s.recorda) $("selIdBenv").onchange = e => benvinguda({ ...s, idioma: e.target.value });
     $("bCorreuBenv").onclick = () => {
       location.href = `mailto:${s.email.trim()}?subject=${encodeURIComponent(assumpte)}&body=${encodeURIComponent($("tBenv").value)}`;
     };
