@@ -31,6 +31,32 @@
   }
   const linia = (etiq, valor, copiable) => `<div class="pag" style="align-items:center"><span><span class="meta">${esc(etiq)}</span><br><b style="word-break:break-all">${esc(valor)}</b></span>${copiable ? `<button class="boto sec petit" type="button" data-copia="${esc(copiable)}">${esc(X("Copia", "Copiar"))}</button>` : ""}</div>`;
 
+  // Quan el client obre l'enllaç de targeta, ho recordem per preguntar-li si ha pagat quan torni
+  const clauTarg = p => "anonta-targeta-" + p.id;
+  const targetaOberta = p => { try{ return !!localStorage.getItem(clauTarg(p)); }catch{ return false; } };
+  const marcaTargeta = (p, si) => { try{ si ? localStorage.setItem(clauTarg(p), Date.now()) : localStorage.removeItem(clauTarg(p)); }catch{} };
+  async function avisar(p, metode){
+    const { error } = await sb.rpc("an_avisa_pagat", { p_pagament: p.id, p_metode: metode, p_idioma: S.idioma });
+    if(!error){ p.avis_pagat_at = new Date().toISOString(); marcaTargeta(p, false); }
+    return error;
+  }
+  const textGracies = () => `<p class="ok">✅ ${esc(X("Gràcies! Hem avisat l'agència. Quan comprovin el pagament, sortirà com a pagat.", "¡Gracias! Hemos avisado a la agencia. Cuando comprueben el pago, saldrá como pagado."))}</p>`;
+  // Pregunta curta: «Has pogut pagar amb targeta?»
+  function preguntaTargeta(caixa, p, m, enAvisar){
+    if(m?.agencia){ caixa.innerHTML = notaAgencia(); return; }
+    caixa.innerHTML = `<p style="margin:0 0 8px"><b>💳 ${esc(X("Has pogut pagar amb targeta?", "¿Has podido pagar con tarjeta?"))}</b></p>
+      <div class="fila" style="flex-wrap:wrap"><button class="boto" type="button" data-si>✅ ${esc(X("Sí, ja he pagat", "Sí, ya he pagado"))}</button>
+      <button class="boto sec" type="button" data-no>${esc(X("Encara no", "Todavía no"))}</button></div><div class="error" id="pagErr"></div>`;
+    caixa.querySelector("[data-no]").onclick = () => { marcaTargeta(p, false); enAvisar && enAvisar(); caixa.innerHTML = ""; };
+    caixa.querySelector("[data-si]").onclick = async () => {
+      caixa.querySelectorAll("button").forEach(x => x.disabled = true);
+      const error = await avisar(p, "targeta");
+      if(error){ caixa.querySelector("#pagErr").textContent = X("No s'ha pogut enviar l'avís. Torna-ho a provar.", "No se ha podido enviar el aviso. Vuelve a intentarlo."); caixa.querySelectorAll("button").forEach(x => x.disabled = false); return; }
+      caixa.innerHTML = textGracies();
+      enAvisar && enAvisar();
+    };
+  }
+
   function full(p, m, enAvisar){
     const imp = euros(p.import, S.idioma);
     const impTxt = Number(p.import).toFixed(2).replace(".", ",");
@@ -47,7 +73,8 @@
       ${conc ? linia(X("Concepte", "Concepto"), conc, conc) : ""}`]);
     if(p.enllac_targeta) opcions.push(["targeta", "💳 " + X("Targeta", "Tarjeta"), `
       <p class="meta" style="margin:6px 0 10px">${esc(X("Pagament segur a la pàgina del banc. S'obrirà en una pestanya nova.", "Pago seguro en la página del banco. Se abrirá en una pestaña nueva."))}</p>
-      <a class="boto ample" href="${esc(p.enllac_targeta)}" target="_blank" rel="noopener">💳 ${esc(X("Paga amb targeta", "Pagar con tarjeta"))} · ${imp}</a>`]);
+      <a class="boto ample" href="${esc(p.enllac_targeta)}" target="_blank" rel="noopener" data-targeta>💳 ${esc(X("Paga amb targeta", "Pagar con tarjeta"))} · ${imp}</a>
+      <p class="meta" style="margin:8px 0 0">${esc(X("Quan hagis pagat, torna a l'app i prem «Ja he pagat» perquè l'agència ho sàpiga.", "Cuando hayas pagado, vuelve a la app y pulsa «Ya he pagado» para que la agencia lo sepa."))}</p>`]);
 
     const f = document.createElement("div");
     f.className = "modal-fons"; f.id = "modalPag";
@@ -63,10 +90,24 @@
       <p style="text-align:center;margin:14px 0 0"><button class="boto sec" type="button" data-tanca>${esc(X("Tanca", "Cerrar"))}</button></p>
     </div>`;
     f.addEventListener("click", e => {
-      if(e.target === f || e.target.hasAttribute("data-tanca")) return f.remove();
+      if(e.target === f || e.target.hasAttribute("data-tanca")){ f.remove(); if(targetaOberta(p) && !p.avis_pagat_at) enAvisar && enAvisar(); return; }
       const c = e.target.closest("[data-copia]"); if(c) copia(c.dataset.copia, c);
     });
     document.body.appendChild(f);
+
+    const enllac = f.querySelector("[data-targeta]");
+    if(enllac && !p.avis_pagat_at) enllac.addEventListener("click", () => {
+      marcaTargeta(p, true);
+      const torna = () => {
+        if(document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", torna);
+        if(!document.body.contains(f) || p.avis_pagat_at) return;
+        preguntaTargeta(f.querySelector("#pagAvis"), p, m, enAvisar);
+        f.querySelector("#pagAvis").scrollIntoView({ block: "center" });
+      };
+      setTimeout(() => document.addEventListener("visibilitychange", torna), 300);
+    });
+    if(targetaOberta(p) && !p.avis_pagat_at) preguntaTargeta(f.querySelector("#pagAvis"), p, m, enAvisar);
 
     const b = f.querySelector("#bJaPagat");
     if(b) b.onclick = () => {
@@ -77,10 +118,9 @@
         <div class="error" id="pagErr"></div>`;
       caixa.querySelectorAll("[data-met]").forEach(bm => bm.onclick = async () => {
         caixa.querySelectorAll("button").forEach(x => x.disabled = true);
-        const { error } = await sb.rpc("an_avisa_pagat", { p_pagament: p.id, p_metode: bm.dataset.met, p_idioma: S.idioma });
+        const error = await avisar(p, bm.dataset.met);
         if(error){ caixa.querySelector("#pagErr").textContent = X("No s'ha pogut enviar l'avís. Torna-ho a provar.", "No se ha podido enviar el aviso. Vuelve a intentarlo."); caixa.querySelectorAll("button").forEach(x => x.disabled = false); return; }
-        p.avis_pagat_at = new Date().toISOString();
-        caixa.innerHTML = `<p class="ok">✅ ${esc(X("Gràcies! Hem avisat l'agència. Quan comprovin el pagament, sortirà com a pagat.", "¡Gracias! Hemos avisado a la agencia. Cuando comprueben el pago, saldrá como pagado."))}</p>`;
+        caixa.innerHTML = textGracies();
         enAvisar && enAvisar();
       });
     };
@@ -172,10 +212,13 @@
           fila.insertAdjacentHTML("afterend", `<div class="pag-accio" style="padding:0 0 10px">
             ${p.avis_pagat_at ? `<span class="xip verd">✅ ${esc(X("Has avisat que ja has pagat", "Has avisado de que ya has pagado"))}</span> ` : ""}
             ${p.demana_enllac && !p.enllac_targeta && !p.avis_pagat_at ? `<span class="xip blau">🔗 ${esc(X("Esperant l'enllaç de l'agència", "Esperando el enlace de la agencia"))}</span> ` : ""}
-            ${hiHa ? `<button class="boto petit${p.avis_pagat_at ? " sec" : ""}" type="button">💳 ${esc(p.avis_pagat_at ? X("Dades de pagament", "Datos de pago") : X("Com vull pagar", "Cómo quiero pagar"))}</button>` : ""}
+            ${!p.avis_pagat_at && p.enllac_targeta && targetaOberta(p) ? `<div class="avis" style="margin:0 0 8px" data-recorda></div>` : ""}
+            ${hiHa ? `<button class="boto petit${p.avis_pagat_at ? " sec" : ""}" type="button" data-com>💳 ${esc(p.avis_pagat_at ? X("Dades de pagament", "Datos de pago") : X("Com vull pagar", "Cómo quiero pagar"))}</button>` : ""}
           </div>`);
-          const bt = fila.nextElementSibling.querySelector("button");
+          const bt = fila.nextElementSibling.querySelector("[data-com]");
           if(bt) bt.onclick = () => full(p, m, pinta);
+          const rec = fila.nextElementSibling.querySelector("[data-recorda]");
+          if(rec) preguntaTargeta(rec, p, m, pinta);
         };
         pinta();
       });
