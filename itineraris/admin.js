@@ -597,8 +597,10 @@ function isoDia(diaId){
 }
 function htmlVolEd(s){
   const e = s.extra || {};
+  const nt = (e.trams || []).length;
   return `<div class="ample bloc-tipus">
     <div class="graella">
+      ${nt ? `<div class="ample"><strong>✈️ ${L("Tram 1", "Tramo 1")}</strong></div>` : ""}
       <div><label>${L("Número de vol", "Número de vuelo")}</label><div style="display:flex;gap:6px"><input data-ex="numero" value="${esc(e.numero || "")}" placeholder="${L("Ex.: VY1234", "Ej.: VY1234")}" style="text-transform:uppercase">
         <button type="button" class="boto sec petit" data-buscavol title="${L("Buscar horari i companyia", "Buscar horario y compañía")}">🔎</button></div></div>
       <div><label>${L("Companyia", "Compañía")}</label><input data-ex="companyia" value="${esc(e.companyia || "")}" placeholder="${L("Ex.: Vueling", "Ej.: Vueling")}"></div>
@@ -613,8 +615,29 @@ function htmlVolEd(s){
         <div class="kg ${e.cabina ? "" : "amagat"}"><input data-ex="cabina_kg" type="number" min="0" max="50" inputmode="numeric" value="${esc(e.cabina_kg || "")}" placeholder="kg"> kg</div></div>
       <div><label class="check"><input type="checkbox" data-ex="facturada" ${e.facturada ? "checked" : ""}> <span>🧳 ${L("Inclou maleta facturada", "Incluye maleta facturada")}</span></label>
         <div class="kg ${e.facturada ? "" : "amagat"}"><input data-ex="facturada_kg" type="number" min="0" max="50" inputmode="numeric" value="${esc(e.facturada_kg || "")}" placeholder="kg"> kg</div></div>
+      ${(e.trams || []).map(htmlTramEd).join("")}
+      <div class="ample"><button type="button" class="boto sec petit" data-tramnou>➕ ${L("Afegir escala (un altre vol)", "Añadir escala (otro vuelo)")}</button>
+        <span class="opc">${L("Surt com un sol vol amb escala; el preu i les maletes són per a tot el trajecte.", "Sale como un solo vuelo con escala; el precio y las maletas son para todo el trayecto.")}</span></div>
     </div></div>`;
 }
+// Tram d'un vol amb escala (el segon, el tercer…)
+function htmlTramEd(t, i){
+  const v = k => esc(t[k] || "");
+  return `<div class="ample" style="border-top:1px dashed var(--linia);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <strong>✈️ ${L("Tram", "Tramo")} ${i + 2} <span class="opc">(${L("després de l'escala", "después de la escala")})</span></strong>
+      <button class="mini perill" type="button" data-tramtreu="${i}">🗑 ${L("Treure", "Quitar")}</button></div>
+    <div><label>${L("Número de vol", "Número de vuelo")}</label><div style="display:flex;gap:6px"><input data-tram="${i}" data-tc="numero" value="${v("numero")}" style="text-transform:uppercase">
+      <button type="button" class="boto sec petit" data-buscatram="${i}" title="${L("Buscar horari i companyia", "Buscar horario y compañía")}">🔎</button></div></div>
+    <div><label>${L("Companyia", "Compañía")}</label><input data-tram="${i}" data-tc="companyia" value="${v("companyia")}"></div>
+    <div><label>${L("Data del vol", "Fecha del vuelo")}</label><input data-tram="${i}" data-tc="data" type="date" value="${v("data")}"></div>
+    <div></div>
+    <div><label>${L("Origen", "Origen")}</label><input data-tram="${i}" data-tc="origen" value="${v("origen")}"></div>
+    <div><label>${L("Destí", "Destino")}</label><input data-tram="${i}" data-tc="desti" value="${v("desti")}"></div>
+    <div><label>${L("Hora de sortida", "Hora de salida")}</label><input data-tram="${i}" data-tc="sortida" type="time" value="${v("sortida")}"></div>
+    <div><label>${L("Hora d'arribada", "Hora de llegada")}</label><input data-tram="${i}" data-tc="arribada" type="time" value="${v("arribada")}"></div>
+    <div class="ample"><label class="check"><input type="checkbox" data-tram="${i}" data-tc="data_arribada" ${t.data_arribada ? "checked" : ""}> <span>${L("Arriba l'endemà (+1)", "Llega al día siguiente (+1)")}</span></label></div>`;
+}
+const diaSeguent = iso => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); };
 function htmlHotelEd(s){
   const e = s.extra || {};
   const opc = (obj, val) => `<option value="">—</option>` + Object.entries(obj).map(([k, v]) => `<option value="${k}" ${val === k ? "selected" : ""}>${esc(v[LANG] || v.ca)}</option>`).join("");
@@ -622,7 +645,18 @@ function htmlHotelEd(s){
       <div><label>${L("Tipus d'allotjament", "Tipo de alojamiento")}</label><select data-ex="allotjament">${opc(IT.ALLOTJAMENTS, e.allotjament || "")}</select></div>
       <div><label>${L("Categoria", "Categoría")}</label><select data-ex="estrelles"><option value="">—</option>${[1,2,3,4,5].map(n => `<option value="${n}" ${Number(e.estrelles) === n ? "selected" : ""}>${"★".repeat(n)}</option>`).join("")}</select></div>
       <div class="ample"><label>${L("Règim", "Régimen")}</label><select data-ex="regim">${opc(IT.REGIMS, e.regim || "")}</select></div>
+      ${tePremium() ? `<div class="ample">${htmlRegimsEd(s)}</div>` : ""}
     </div></div>`;
+}
+// Altres règims que pot triar el client (pla prèmium), amb el suplement sobre el preu de l'hotel
+function htmlRegimsEd(s){
+  const e = s.extra || {}, o = e.regims || {};
+  if(!e.regim) return `<p class="meta" style="margin:0">🍽️ ${L("Si tries el règim, també podràs deixar que el client en triï un altre (amb suplement).", "Si eliges el régimen, también podrás dejar que el cliente elija otro (con suplemento).")}</p>`;
+  const unitat = s.preu_unitat === "grup" ? L("€ en total", "€ en total") : L("€ /pers.", "€ /pers.");
+  return `<label>🍽️ ${L("Altres règims que pot triar el client", "Otros regímenes que puede elegir el cliente")} <span class="opc">(${L("suplement sobre el preu de l'hotel", "suplemento sobre el precio del hotel")})</span></label>
+    ${Object.entries(IT.REGIMS).filter(([k]) => k !== e.regim).map(([k, r]) => `<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+      <label class="check" style="flex:1;min-width:170px"><input type="checkbox" data-regopc="${k}" ${o[k] !== undefined ? "checked" : ""}> <span>${esc(r[LANG] || r.ca)}</span></label>
+      <span style="display:flex;align-items:center;gap:6px">+ <input data-regsupl="${k}" type="number" min="0" step="0.01" inputmode="decimal" style="width:96px" value="${o[k] !== undefined ? esc(o[k]) : ""}" placeholder="0" ${o[k] !== undefined ? "" : "disabled"}> ${unitat}</span></div>`).join("")}`;
 }
 function htmlTotViatgeEd(s){
   const e = s.extra || {};
@@ -655,16 +689,56 @@ function lligarExtra(det, s, resum){
       if(k === "estrelles") v = v ? Number(v) : null;
       if(v === "" || v === null || v === false) delete s.extra[k]; else s.extra[k] = v;
       if(k === "cabina" || k === "facturada") det.querySelector(`[data-ex="${k}_kg"]`).closest(".kg").classList.toggle("amagat", !inp.checked);
+      if(k === "regim"){
+        if(s.extra.regims){ delete s.extra.regims[v]; if(!Object.keys(s.extra.regims).length) delete s.extra.regims; }
+        s._obert = true; repintarLlistaSrv(s.dia_id); brut(); return;
+      }
       resum(); brut();
     });
   });
   const bv = det.querySelector("[data-buscavol]");
   if(bv) bv.onclick = () => buscarVol(s, bv);
+  // Règims que pot triar el client
+  det.querySelectorAll("[data-regopc]").forEach(c => c.onchange = () => {
+    const k = c.dataset.regopc, inp = det.querySelector(`[data-regsupl="${k}"]`);
+    s.extra.regims = s.extra.regims || {};
+    if(c.checked){ s.extra.regims[k] = Math.max(0, parseFloat(String(inp.value).replace(",", ".")) || 0); inp.disabled = false; inp.focus(); }
+    else { delete s.extra.regims[k]; inp.disabled = true; }
+    if(!Object.keys(s.extra.regims).length) delete s.extra.regims;
+    brut();
+  });
+  det.querySelectorAll("[data-regsupl]").forEach(i => i.oninput = () => {
+    const k = i.dataset.regsupl;
+    if(s.extra.regims && s.extra.regims[k] !== undefined){ s.extra.regims[k] = Math.max(0, parseFloat(String(i.value).replace(",", ".")) || 0); brut(); }
+  });
+  // Vols amb escala
+  det.querySelectorAll("[data-tc]").forEach(inp => inp.addEventListener(inp.type === "checkbox" ? "change" : "input", () => {
+    const t = s.extra.trams[+inp.dataset.tram], k = inp.dataset.tc;
+    let v = inp.type === "checkbox" ? inp.checked : inp.value;
+    if(k === "numero") v = String(v).toUpperCase().replace(/\s+/g, "");
+    if(v === "" || v === false) delete t[k]; else t[k] = v;
+    resum(); brut();
+  }));
+  const tn = det.querySelector("[data-tramnou]");
+  if(tn) tn.onclick = () => {
+    const e = s.extra, u = IT.darrer(e), t = {};
+    if(u.desti) t.origen = u.desti;
+    if(u.companyia) t.companyia = u.companyia;
+    if(u.data) t.data = u.data_arribada ? diaSeguent(u.data) : u.data;
+    e.trams = [...(e.trams || []), t];
+    s._obert = true; repintarLlistaSrv(s.dia_id); brut();
+  };
+  det.querySelectorAll("[data-tramtreu]").forEach(b => b.onclick = () => {
+    s.extra.trams.splice(+b.dataset.tramtreu, 1);
+    if(!s.extra.trams.length) delete s.extra.trams;
+    s._obert = true; repintarLlistaSrv(s.dia_id); resum(); brut();
+  });
+  det.querySelectorAll("[data-buscatram]").forEach(b => b.onclick = () => buscarVol(s, b, s.extra.trams[+b.dataset.buscatram]));
 }
-async function buscarVol(s, boto){
-  const e = s.extra;
+async function buscarVol(s, boto, tram){
+  const e = tram || s.extra;   // el primer tram o un dels trams després d'una escala
   if(!e.numero){ toast(L("Escriu el número de vol", "Escribe el número de vuelo")); return; }
-  const data = e.data || isoDia(s.dia_id);
+  const data = e.data || s.extra.data || isoDia(s.dia_id);
   if(!data){ toast(L("Posa la data del vol", "Pon la fecha del vuelo")); return; }
   boto.disabled = true; boto.textContent = "…";
   try{
@@ -871,6 +945,8 @@ function pintarActivitat(id, evs, it){
   const n = E.it.num_persones;
   const opc = E.serveis.filter(s => s.opcional && !IT.grup(s));
   const tr = IT.triats(E.serveis, sel), grups = Object.keys(tr);
+  const ambRegims = E.serveis.filter(s => IT.regimsOpc(s) && !IT.descartat(s, tr));
+  const nomRegim = r => (IT.REGIMS[r] || {})[LANG] || (IT.REGIMS[r] || {}).ca || r;
   const tCli = IT.totals(E.serveis, sel, n);
   const cops = x => x === 1 ? L("cop", "vez") : L("cops", "veces");
   let h = `<div class="stats">
@@ -884,6 +960,12 @@ function pintarActivitat(id, evs, it){
       return `<div class="doc-fila"><span>🔀 ${esc(IT.nomServei(s) || L("(sense nom)", "(sin nombre)"))}</span><span class="meta">${tria ? L("triada pel client", "elegida por el cliente") : L("la recomanada (encara no ha triat)", "la recomendada (aún no ha elegido)")}</span></div>`;
     }).join("");
   }
+  if(ambRegims.length){
+    h += `<h3>${L("Règims que té triats", "Regímenes que tiene elegidos")}</h3>` + ambRegims.map(s => {
+      const r = IT.regimTriat(s, sel), tria = !!sel["r:" + s.id];
+      return `<div class="doc-fila"><span>🍽️ ${esc(IT.nomServei(s))}: <strong>${esc(nomRegim(r))}</strong></span><span class="meta">${tria ? L("triat pel client", "elegido por el cliente") : L("el base (encara no ha triat)", "el base (aún no ha elegido)")}</span></div>`;
+    }).join("");
+  }
   if(opc.length){
     h += `<h3>${L("La seva tria d'opcionals ara mateix", "Su elección de opcionales ahora mismo")}</h3>` + opc.map(s => {
       const e = IT.estatOpcional(s, sel, n);
@@ -891,7 +973,7 @@ function pintarActivitat(id, evs, it){
       return `<div class="doc-fila"><span>${(IT.TIPUS[s.tipus] || IT.TIPUS.altre).ico} ${esc(IT.nomServei(s))}</span><strong style="font-size:14px">${txt}</strong></div>`;
     }).join("");
   }
-  if(opc.length || grups.length){
+  if(opc.length || grups.length || ambRegims.length){
     h += `<p class="meta" style="margin-top:10px">${L("Total amb la seva tria", "Total con su elección")}: <strong>${esc(euros(tCli.total, LANG))}</strong> (${esc(euros(tCli.perPersona, LANG))}/pers.)</p>`;
   }
   $("actResum").innerHTML = h;
@@ -901,6 +983,7 @@ function pintarActivitat(id, evs, it){
     if(e.tipus === "pdf") return `📄 ${L("Ha descarregat el PDF", "Ha descargado el PDF")}`;
     if(e.tipus === "document") return `📎 ${L("Ha obert el document", "Ha abierto el documento")} «${esc((e.detall || {}).document || "")}»`;
     const d = e.detall || {};
+    if(e.tipus === "regim" || d.regim) return `🍽️ ${L("Ha triat", "Ha elegido")} «${esc(nomRegim(d.regim))}» ${L("a", "en")} «${esc(d.nom || nomSrv(e))}»`;
     if(e.tipus === "alternativa" || d.alternativa) return `🔀 ${L("Ha triat", "Ha elegido")} «${esc(d.nom || nomSrv(e))}»`;
     if(e.tipus === "acceptat" || d.acceptat) return `✅ ${L("Ha dit «Ho vull així»", "Ha dicho «Lo quiero así»")}`;
     if(typeof d.persones === "number" && E.serveis.find(s => s.id === e.servei_id && s.opcional_per_persones))
@@ -1139,7 +1222,7 @@ function editarAgencia(a){
       <div class="camp"><label>${L("Apps que pot fer servir", "Apps que puede usar")}</label>
         <div class="opcions"><label><input type="checkbox" id="agAppIt" ${x.app_itineraris ? "checked" : ""}> 🗺️ ${L("Itineraris", "Itinerarios")}</label>
         <label><input type="checkbox" id="agAppForm" ${x.app_formularis ? "checked" : ""}> 📝 ${L("Formularis de viatgers", "Formularios de viajeros")}</label></div>
-        <div class="opcions" style="margin-top:8px"><label><input type="checkbox" id="agIA" ${x.ia_itineraris ? "checked" : ""}> ⭐ ${L("Itineraris prèmium <span class=\"opc\">(redactar amb IA i alternatives perquè el client triì)</span>", "Itinerarios prémium <span class=\"opc\">(redactar con IA y alternativas para que el cliente elija)</span>")}</label></div></div>
+        <div class="opcions" style="margin-top:8px"><label><input type="checkbox" id="agIA" ${x.ia_itineraris ? "checked" : ""}> ⭐ ${L("Itineraris prèmium <span class=\"opc\">(redactar amb IA i alternatives perquè el client triï)</span>", "Itinerarios prémium <span class=\"opc\">(redactar con IA y alternativas para que el cliente elija)</span>")}</label></div></div>
       <div class="camp"><label>${L("Idioma del panell i dels clients", "Idioma del panel y de los clientes")}</label>
         <select id="agIdioma">
           <option value="" ${!x.idioma_fix ? "selected" : ""}>${L("Català i castellà (es tria en cada itinerari)", "Catalán y castellano (se elige en cada itinerario)")}</option>
