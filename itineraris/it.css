@@ -34,6 +34,18 @@
 .etiq{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:12px;vertical-align:middle;margin-left:6px}
 .etiq.opc{background:var(--coral-clar);color:#A4504A}
 .control-opc{margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+/* Alternatives: el client en tria una */
+.alt-grup{border:1px solid var(--linia);border-radius:14px;padding:4px 12px 4px;margin:12px 0;background:#fff}
+.alt-cap{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--blau);padding:10px 0 2px}
+.alt-grup .servei{border-radius:12px;padding:12px 10px;margin:8px -4px;border:2px solid transparent}
+.alt-grup .servei.triada{border-color:var(--blau);background:var(--blau-clar)}
+.alt-grup .servei.no-triada .nom,.alt-grup .servei.no-triada .desc,.alt-grup .servei.no-triada .det{opacity:.75}
+.alt-ok{font-weight:700;color:var(--blau)}
+.alt-dif{font-weight:700;font-size:14px;color:var(--gris)}
+.etiq.rec{background:#FFF4D6;color:#8A6400}
+.etiq.alt{background:var(--blau-clar);color:var(--blau)}
+.barra-total .botons{display:flex;gap:8px;align-items:center}
+.barra-total .botons .boto{padding:10px 12px;font-size:14px;white-space:nowrap}
 .interruptor{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin:0}
 .interruptor input{position:absolute;opacity:0;width:0;height:0}
 .interruptor .pista{width:46px;height:26px;border-radius:26px;background:#C9D3DC;position:relative;transition:background .15s;flex:none}
@@ -74,7 +86,9 @@
   .cap img.logo{height:64px}
   .dia,.targeta{break-inside:avoid-page;border-color:#ccc}
   .servei{break-inside:avoid}
-  .servei.tret{display:none}
+  .servei.tret,.alt-grup .servei.no-triada{display:none}
+  .alt-grup{border:0;padding:0;margin:0}
+  .alt-cap{display:none}
   .servei img.foto{max-height:150px}
   .portada{max-height:200px}
   .dia-cap,.dia-num,.etiq{-webkit-print-color-adjust:exact;print-color-adjust:exact}

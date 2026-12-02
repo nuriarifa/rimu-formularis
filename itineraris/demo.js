@@ -1,7 +1,7 @@
 // Dades de la DEMOSTRACIÓ (admin.html?demo i index.html?demo).
 // Res d'això va a la base de dades: es guarda només al navegador de qui prova la demo.
 window.IT_DEMO = (function(){
-  const CLAU = "it_demo_v1";
+  const CLAU = "it_demo_v2";
   const AGENCIA = {
     id: "rimu", nom: "Rimu Viatges", idioma_fix: null,
     color: "#3D698E", color_fosc: "#2C5274", color_clar: "#EAF1F7", accent: "#E79893", accent_clar: "#FBEDEC",
@@ -40,7 +40,13 @@ window.IT_DEMO = (function(){
     const serveis = [
       { id: "demo-s1", dia_id: null, ordre: 1, tipus: "hotel", nom: "Hotel Artemide", detalls: t("3 nits · Habitació doble", "3 noches · Habitación doble"),
         descripcio: t("Hotel elegant a la Via Nazionale, a pocs minuts a peu de la Fontana di Trevi.", "Hotel elegante en la Via Nazionale, a pocos minutos a pie de la Fontana di Trevi."),
-        preu: 240, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 4, regim: "ad", tot_viatge: true } },
+        preu: 240, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 4, regim: "ad", tot_viatge: true, grup: "demo-g-hotel", recomanat: true } },
+      { id: "demo-s1b", dia_id: null, ordre: 1.2, tipus: "hotel", nom: "Hotel Santa Maria", detalls: t("3 nits · Habitació doble", "3 noches · Habitación doble"),
+        descripcio: t("Hotel amb encant i pati enjardinat, al cor del Trastevere.", "Hotel con encanto y patio ajardinado, en el corazón del Trastevere."),
+        preu: 180, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 3, regim: "ad", tot_viatge: true, grup: "demo-g-hotel" } },
+      { id: "demo-s1c", dia_id: null, ordre: 1.4, tipus: "hotel", nom: "Hotel Hassler Roma", detalls: t("3 nits · Habitació doble superior", "3 noches · Habitación doble superior"),
+        descripcio: t("Luxe clàssic al capdamunt de la Piazza di Spagna, amb vistes a tota la ciutat.", "Lujo clásico en lo alto de la Piazza di Spagna, con vistas a toda la ciudad."),
+        preu: 690, preu_unitat: "persona", extra: { allotjament: "hotel", estrelles: 5, regim: "ad", tot_viatge: true, grup: "demo-g-hotel" } },
       { id: "demo-s2", dia_id: null, ordre: 2, tipus: "asseguranca", nom: t("Assegurança de viatge i cancel·lació", "Seguro de viaje y cancelación"), detalls: t("Cobertura mèdica i despeses de cancel·lació", "Cobertura médica y gastos de cancelación"),
         descripcio: "", preu: 25, preu_unitat: "persona", opcional: true, extra: { tot_viatge: true } },
       { id: "demo-s3", dia_id: "demo-d1", ordre: 1, tipus: "vol", nom: "", detalls: "", descripcio: "", preu: 95, preu_unitat: "persona",
@@ -63,6 +69,8 @@ window.IT_DEMO = (function(){
       { itinerari_id: it.id, tipus: "seleccio", servei_id: "demo-s6", created_at: fa(28), detall: { actiu: false } },
       { itinerari_id: it.id, tipus: "seleccio", servei_id: "demo-s6", created_at: fa(27), detall: { actiu: true } },
       { itinerari_id: it.id, tipus: "pdf", created_at: fa(25), detall: {} },
+      { itinerari_id: it.id, tipus: "alternativa", created_at: fa(24), detall: { nom: "Hotel Santa Maria" } },
+      { itinerari_id: it.id, tipus: "alternativa", created_at: fa(23), detall: { nom: "Hotel Artemide" } },
       { itinerari_id: it.id, tipus: "obert", created_at: fa(60 * 26), detall: { dispositiu: t("Ordinador · Windows", "Ordenador · Windows") } }
     ];
     const bib = [
@@ -99,7 +107,7 @@ window.IT_DEMO = (function(){
     };
   }
   // El client de la demo canvia un opcional: es guarda al navegador
-  function desarSeleccio(id, seleccio, servei, detall){
+  function desarSeleccio(id, seleccio, servei, detall){   // servei/detall només per als opcionals
     const e = carregar(null);
     const x = e.its.find(i => i.it.id === id); if(!x) return;
     x.it.seleccio = seleccio; x.it.seleccio_at = new Date().toISOString(); e.tocat = true;
@@ -109,6 +117,7 @@ window.IT_DEMO = (function(){
   function afegirEvent(id, tipus, detall){
     const e = carregar(null);
     e.events.unshift({ itinerari_id: id, tipus, created_at: new Date().toISOString(), detall: detall || {} });
+    if(tipus === "acceptat"){ const x = e.its.find(i => i.it.id === id); if(x){ x.it.acceptat_at = new Date().toISOString(); e.tocat = true; } }
     desar(e);
   }
 

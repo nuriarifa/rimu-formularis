@@ -32,10 +32,26 @@ window.IT = (function(){
     return { actiu: t ? t.actiu !== false : true, persones: n };
   }
 
-  // Import d'un servei tenint en compte la tria
-  function importServei(s, seleccio, n){
+  // ---- Alternatives (pla prèmium): serveis amb el mateix extra.grup; el client en tria un ----
+  const grup = s => (s && s.extra && s.extra.grup) || null;
+  // Quin servei està triat a cada grup: el que ha triat el client, si no el recomanat, si no el primer
+  function triats(serveis, seleccio){
+    const g = {};
+    [...serveis].sort((a, b) => (a.ordre || 0) - (b.ordre || 0)).forEach(s => { const k = grup(s); if(k) (g[k] = g[k] || []).push(s); });
+    const r = {};
+    Object.entries(g).forEach(([k, l]) => {
+      const t = ((seleccio || {})["g:" + k] || {}).tria;
+      r[k] = (l.find(s => s.id === t) || l.find(s => s.extra.recomanat) || l[0]).id;
+    });
+    return r;
+  }
+  const descartat = (s, tr) => { const k = grup(s); return !!(k && tr && tr[k] !== s.id); };
+
+  // Import d'un servei tenint en compte la tria (tr = resultat de triats(); les alternatives no triades valen 0)
+  function importServei(s, seleccio, n, tr){
+    if(descartat(s, tr)) return 0;
     const base = s.preu_unitat === "grup" ? (Number(s.preu) || 0) : (Number(s.preu) || 0) * n;
-    if(!s.opcional) return base;
+    if(!s.opcional || grup(s)) return base;
     const e = estatOpcional(s, seleccio, n);
     if(!e.actiu) return 0;
     if(s.opcional_per_persones) return preuPersona(s, n) * e.persones;
@@ -43,7 +59,8 @@ window.IT = (function(){
   }
 
   function totals(serveis, seleccio, n){
-    const total = num(serveis.reduce((a, s) => a + importServei(s, seleccio, n), 0));
+    const tr = triats(serveis, seleccio);
+    const total = num(serveis.reduce((a, s) => a + importServei(s, seleccio, n, tr), 0));
     return { total, perPersona: num(total / Math.max(1, n)) };
   }
 
@@ -191,5 +208,5 @@ window.IT = (function(){
     });
   }
 
-  return { carregarLogo, TOT_VIATGE, REGIMS, ALLOTJAMENTS, TXT, nomServei, rutaVol, htmlExtra, INFO, AVISOS, valorInfo, llista, TIPUS, esc, text, num, euros, preuPersona, estatOpcional, importServei, totals, dataDia, dataCurta, aplicarColors };
+  return { carregarLogo, TOT_VIATGE, REGIMS, ALLOTJAMENTS, TXT, nomServei, rutaVol, htmlExtra, INFO, AVISOS, valorInfo, llista, TIPUS, esc, text, num, euros, preuPersona, estatOpcional, importServei, totals, grup, triats, descartat, dataDia, dataCurta, aplicarColors };
 })();
