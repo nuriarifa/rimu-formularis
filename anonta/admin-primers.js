@@ -29,7 +29,17 @@
   comprovarProva = async function(){
     if(!sembrat && !ES_RIMU()){
       sembrat = true;
-      try{ await sb.rpc("ag_exemple_inicial"); }catch(e){}
+      try{
+        const { data } = await sb.rpc("ag_exemple_inicial");
+        // Primer cop que entra: la prova compta des d'avui
+        if(data && data.primer){
+          if(A.agencia && data.prova_an_fins) A.agencia.prova_fins = data.prova_an_fins;
+          const ap = A.apps || {};
+          if(ap.anonta && data.prova_an_fins) ap.anonta.prova_fins = data.prova_an_fins;
+          if(ap.formularis && data.prova_fins) ap.formularis.prova_fins = data.prova_fins;
+          if(ap.itineraris && data.prova_it_fins) ap.itineraris.prova_fins = data.prova_it_fins;
+        }
+      }catch(e){}
     }
     return prova0();
   };
