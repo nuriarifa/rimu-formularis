@@ -101,7 +101,9 @@
     const actual = !x.actiu ? "cap" : k === "anonta" ? x.pla : (x.prova_fins ? "prova" : "activa");
     const enProva = x.actiu && x.prova_fins && (k !== "anonta" || x.pla === "prova");
     const dies = enProva ? diesFins(x.prova_fins) : null;
+    const senseComencar = enProva && a.us && !a.us.ha_entrat;
     const estatTxt = !x.actiu ? `<span class="xip">${L("No la té", "No la tiene")}</span>`
+      : senseComencar ? `<span class="xip blau">${L("30 dies des que entri per primer cop", "30 días desde que entre por primera vez")}</span>`
       : enProva ? `<span class="xip ${dies >= 0 ? "blau" : "coral"}">${dies >= 0 ? L(`queden ${dies} dies`, `quedan ${dies} días`) : L("prova acabada", "prueba terminada")}</span>`
       : `<span class="xip verd">✓ ${L("Activa", "Activa")}</span>`;
     const unitat = { anonta: L("viatges", "viajes"), formularis: L("formularis", "formularios"), itineraris: L("itineraris", "itinerarios") }[k];
@@ -183,6 +185,7 @@
     APPS_K.forEach(k => {
       const x = a[k] || {}; if(!x.actiu) return;
       if(enProvaApp(a, k)){
+        if(a.us && !a.us.ha_entrat) return;
         const d = diesFins(x.prova_fins);
         if(d < 0) r.push([1, "coral", `⏳ ${NOM_APP()[k]}: ${L("prova acabada", "prueba terminada")}`]);
         else if(d <= 7) r.push([2, "coral", `⏳ ${NOM_APP()[k]}: ${L(`queden ${d} dies`, `quedan ${d} días`)}`]);
@@ -200,6 +203,7 @@
   function resumApps(a){
     return APPS_K.filter(k => (a[k] || {}).actiu).map(k => {
       const x = a[k], ic = NOM_APP()[k].split(" ")[0];
+      if(enProvaApp(a, k) && a.us && !a.us.ha_entrat) return `${ic} ${L("prova (encara no ha començat)", "prueba (aún no ha empezado)")}`;
       if(enProvaApp(a, k)){ const d = diesFins(x.prova_fins); return `${ic} ${d >= 0 ? L(`prova (${d} d)`, `prueba (${d} d)`) : L("prova acabada", "prueba terminada")}`; }
       if(k === "anonta") return `${ic} ${x.pla === "basic" ? L("Bàsic", "Básico") : L("Prèmium", "Prémium")}${x.periode === "anual" ? " · " + L("anual", "anual") : ""}`;
       return `${ic} ${L("activa", "activa")}${x.periode === "anual" ? " · " + L("anual", "anual") : ""}`;
@@ -390,7 +394,7 @@
           + `3. Te llegará un correo para confirmar la cuenta: confírmala y vuelve a entrar.\n\n`
           + `Si algún día no recuerdas la contraseña, pulsa «He olvidado la contraseña» en la misma pantalla.\n\n`
           + `Desde el panel, en «Mis apps», también puedes probar nuestras otras apps.\n\n`
-          + `Tu prueba gratuita dura hasta el ${data}. Si tienes cualquier duda, responde a este correo o escríbenos desde anonta.es.\n\nUn saludo,\nEl equipo de Anonta`
+          + `Tu prueba gratuita es de 30 días y empieza a contar el día que entres por primera vez. Si tienes cualquier duda, responde a este correo o escríbenos desde anonta.es.\n\nUn saludo,\nEl equipo de Anonta`
         : `Hola! Ja tens a punt l'espai de ${s.nom} a Anonta${s.app === "anonta" ? ", amb" : `, amb ${app},`} el teu logo i els teus colors. 🎉\n\n`
           + `Per entrar-hi:\n`
           + `1. Ves a: ${url}\n`
@@ -398,7 +402,7 @@
           + `3. T'arribarà un correu per confirmar el compte: confirma'l i torna a entrar.\n\n`
           + `Si algun dia no recordes la contrasenya, prem «He oblidat la contrasenya» a la mateixa pantalla.\n\n`
           + `Des del panell, a «Les meves apps», també pots provar les nostres altres apps.\n\n`
-          + `La teva prova gratuïta dura fins al ${data}. Si tens qualsevol dubte, respon aquest correu o escriu-nos des d'anonta.es.\n\nUna abraçada,\nL'equip d'Anonta`;
+          + `La teva prova gratuïta és de 30 dies i comença a comptar el dia que entris per primer cop. Si tens qualsevol dubte, respon aquest correu o escriu-nos des d'anonta.es.\n\nUna abraçada,\nL'equip d'Anonta`;
     const b = s.dins || $("benvinguda");
     b.innerHTML = `<div style="margin-top:12px;border-top:1px solid var(--linia);padding-top:12px">
       ${s.recorda ? `<div class="fila" style="align-items:center;gap:8px"><b style="flex:1">✉️ ${L("Recordatori per entrar a la prova", "Recordatorio para entrar en la prueba")}</b>
