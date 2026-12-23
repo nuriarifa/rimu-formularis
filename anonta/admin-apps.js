@@ -149,7 +149,7 @@
           <p style="margin:8px 0 12px">${esc(a.desc)}</p>
           ${pla}
           ${boto}
-          ${e === "activa" ? blocBaixa(k) : ""}
+          ${e === "activa" && (A.demanaBaixa || {})[k] ? blocBaixa(k) : ""}
         </div>`;
       }).join("")}
       <p class="ajuda">${L("Amb el pla anual pagues 10 mesos i en tens 12. Si tens les tres apps, també tens el descompte del pack. Per contractar una app o canviar de pla, escriu-nos a", "Con el plan anual pagas 10 meses y tienes 12. Si tienes las tres apps, también tienes el descuento del pack. Para contratar una app o cambiar de plan, escríbenos a")} <a href="mailto:admin@rimuviatges.com">admin@rimuviatges.com</a>.</p>`;
@@ -212,10 +212,13 @@
         }).catch(() => {});
         tancarModal();
         avis(L("Sol·licitud de baixa enviada. Et confirmarem la data.", "Solicitud de baja enviada. Te confirmaremos la fecha."));
-        vistaApps();
+        (location.hash || "").startsWith("#compte") && window.vistaCompte ? vistaCompte() : vistaApps();
       };
     });
   }
+
+  // per a «El meu compte» (admin-compte.js)
+  window.AN_BAIXA = { demanar: demanarBaixa, estat: estatApp, apps: APPS, provar: (k, b) => demanar(k, b) };
 
   // ---- Pla mensual o anual ----
   const MESOS = () => (window.TARIFES && TARIFES.mesosAny) || 10;
@@ -227,11 +230,12 @@
     const base = k === "anonta" ? T.anonta[x.pla === "basic" ? "basic" : "premium"]
       : k === "itineraris" ? T.itineraris[x.ia ? "premium" : "basic"] : T.formularis;
     // Amb les tres apps contractades (sense prova), descompte del pack
-    const pack = ["anonta", "formularis", "itineraris"].every(a => estatApp(a) === "activa");
+    const pack = ["anonta", "formularis", "itineraris"].every(a => estatApp(a) === "activa" && !(A.gratuites || []).includes(a));
     return pack ? base * (1 - (TARIFES.descomptePack || 0) / 100) : base;
   }
   function blocPla(k, x){
     if(A.agencia && A.agencia.id === "rimu") return "";
+    if((A.gratuites || []).includes(k)) return `<p class="meta" style="margin:0 0 12px"><span class="xip blau">🎁 ${L("Gratuïta", "Gratuita")}</span></p>`;
     const m = preuMes(k, x);
     if(x.periode === "anual") return `<p class="meta" style="margin:0 0 12px">📅 <b>${L("Pla anual", "Plan anual")}</b>${m != null ? ` · ${eur(m * MESOS())}${L("/any", "/año")}${ivaTxt()}` : ""}${x.renova ? ` · ${L("renova el", "se renueva el")} ${dataCurta(x.renova)}` : ""}</p>`;
     const linia = `<p class="meta" style="margin:0 0 8px">${L("Pla mensual", "Plan mensual")}${m != null ? ` · ${eur(m)}${L("/mes", "/mes")}${ivaTxt()}` : ""}${x.renova ? ` · ${L("pròxim pagament", "próximo pago")} ${dataCurta(x.renova)}` : ""}</p>`;

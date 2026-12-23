@@ -24,8 +24,9 @@
     ? `${eur(n)}${mes ? "/mes" : ""} + IVA (${eur(n * 1.21)} ${L("amb IVA", "con IVA")})`
     : `${eur(n)}${mes ? "/mes" : ""}${L(" IVA inclòs", " IVA incluido")}`;
   function total(items, periode){
-    // descompte del pack només si en aquesta tria escull les tres apps
-    const tindra = ["anonta", "formularis", "itineraris"].every(k => items.some(x => x.app === k));
+    // descompte del pack si, amb aquesta tria, tindrà les tres apps contractades (les gratuïtes no compten)
+    const gr = A.gratuites || [], apps = A.apps || {};
+    const tindra = ["anonta", "formularis", "itineraris"].every(k => items.some(x => x.app === k) || (apps[k] && apps[k].actiu && !enProva(k) && !gr.includes(k)));
     let t = items.reduce((s, x) => s + preuApp(x.app, x.pla), 0);
     if(tindra) t = t * (1 - ((window.TARIFES && TARIFES.descomptePack) || 10) / 100);
     return { mes: t, total: periode === "anual" ? t * ((window.TARIFES && TARIFES.mesosAny) || 10) : t, pack: tindra };
@@ -75,6 +76,9 @@
     if($("plaApps")){ const h = blocEstat(false); $("plaApps").querySelector(".cos").innerHTML = h; lliga($("plaApps")); if(!h) $("plaApps").remove(); }
   }
 
+  // per a «El meu compte» (admin-compte.js)
+  window.PLA_ANONTA = { bloc: blocEstat, lliga, carrega, preuTxt };
+
   const prova0 = comprovarProva;
   comprovarProva = async function(){
     const r = await prova0();
@@ -99,6 +103,7 @@
     const apps = appsEnProva(), p = ESTAT && ESTAT.peticio;
     const ant = {}; ((p && ["demanat", "enllac"].includes(p.estat)) ? p.items : []).forEach(x => ant[x.app] = x.pla);
     if(!apps.length) return avis(L("No tens cap app en prova.", "No tienes ninguna app en prueba."), true);
+    const noTe = ["anonta", "formularis", "itineraris"].filter(k => !((A.apps || {})[k] || {}).actiu);
     const opc = (app, val, tit, desc, preu, def) => `<label class="check" style="margin:6px 0;align-items:flex-start"><input type="radio" name="pl_${app}" value="${val}"${def ? " checked" : ""}>
       <span><b>${tit}</b>${preu != null ? ` · ${preuTxt(preu, true)}` : ""}${desc ? `<br><span class="meta">${desc}</span>` : ""}</span></label>`;
     const blocs = apps.map(app => {
@@ -118,7 +123,11 @@
     modal(`<h2>💳 ${L("Tria el teu pla", "Elige tu plan")}</h2>
       <p class="meta" style="margin-top:0">${L("Tria què vols mantenir quan s'acabi la prova. Després et farem arribar l'enllaç de pagament, o pots pagar per transferència.", "Elige qué quieres mantener cuando termine la prueba. Después te haremos llegar el enlace de pago, o puedes pagar por transferencia.")}</p>
       ${A.tarifa === "agent" ? `<p style="margin:0 0 6px"><span class="xip verd">⭐ ${L("Preu especial per a agents de Rimu Viatges", "Precio especial para agentes de Rimu Viatges")}</span></p>` : ""}
-      ${apps.length === 3 ? `<p class="meta" style="margin:0 0 6px">${L("Si et quedes les tres apps, tens un 10 % de descompte.", "Si te quedas las tres apps, tienes un 10 % de descuento.")}</p>` : ""}
+      ${(A.gratuites || []).length ? "" : `<p class="meta" style="margin:0 0 6px">${L("Si tens les tres apps contractades (no en prova), tens un 10 % de descompte.", "Si tienes las tres apps contratadas (no en prueba), tienes un 10 % de descuento.")}</p>`}
+      ${noTe.length ? `<div class="targeta" style="margin:10px 0;padding:12px 14px;background:var(--blau-clar)"><b>🎁 ${L("També pots provar gratis 30 dies:", "También puedes probar gratis 30 días:")}</b>
+        ${noTe.map(k => (A.pendents || []).includes(k)
+          ? `<div class="meta" style="margin-top:6px">${NOMS()[k]} · ⌛ ${L("sol·licitud enviada", "solicitud enviada")}</div>`
+          : `<div class="fila entre" style="margin-top:6px;gap:8px"><span>${NOMS()[k]}</span><button class="boto sec petit" type="button" data-provar="${k}">${L("Provar-la", "Probarla")}</button></div>`).join("")}</div>` : ""}
       <form id="fPla">${blocs}
         <div class="targeta" style="margin:10px 0;padding:12px 14px"><b>📅 ${L("Com vols pagar?", "¿Cómo quieres pagar?")}</b>
           ${opc("periode", "mensual", L("Cada mes", "Cada mes"), "", null, !p || p.periode !== "anual")}
@@ -127,6 +136,7 @@
         <div class="fila"><button class="boto" type="submit">${L("Enviar la tria", "Enviar la elección")}</button><button class="boto sec" type="button" data-tanca>${L("Cancel·la", "Cancelar")}</button></div>
         <div class="error" id="plErr"></div>
       </form>`, m => {
+      m.querySelectorAll("[data-provar]").forEach(b => b.onclick = () => { tancarModal(); window.AN_BAIXA && AN_BAIXA.provar(b.dataset.provar, b); });
       const f = m.querySelector("#fPla");
       const llegeix = () => ({
         items: apps.map(app => ({ app, pla: (f.querySelector(`input[name="pl_${app}"]:checked`) || {}).value || "" })).filter(x => x.pla),
@@ -150,7 +160,7 @@
         tancarModal();
         avis(L("Tria enviada ✓ T'enviarem l'enllaç de pagament aviat.", "Elección enviada ✓ Te enviaremos el enlace de pago pronto."));
         await carrega(); refresca();
-        if((location.hash || "").startsWith("#apps")) window.vistaApps && window.vistaApps();
+        if((location.hash || "").startsWith("#apps")) window.vistaApps && window.vistaApps(); else if((location.hash || "").startsWith("#compte")) window.vistaCompte && window.vistaCompte();
       };
     });
   }
@@ -186,7 +196,7 @@
         tancarModal();
         avis(L("Gràcies! Activarem el pla en breu.", "¡Gracias! Activaremos el plan en breve."));
         await carrega(); refresca();
-        if((location.hash || "").startsWith("#apps")) window.vistaApps && window.vistaApps();
+        if((location.hash || "").startsWith("#apps")) window.vistaApps && window.vistaApps(); else if((location.hash || "").startsWith("#compte")) window.vistaCompte && window.vistaCompte();
         return true;
       };
       const bt = m.querySelector("#plTargOk"); if(bt) bt.onclick = async () => { bt.disabled = true; if(!await fet("targeta")) bt.disabled = false; };
