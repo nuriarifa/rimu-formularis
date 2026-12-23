@@ -6,12 +6,12 @@
     ca: { dA_b: "Fins a 10 viatges actius alhora. App amb el logo d'Anonta. Sense IA.", dA_p: "Viatges il·limitats, el teu logo i els teus colors, IA i cobraments des de l'app.",
           dI_p: "Tot el del Bàsic, IA per redactar i alternatives perquè el client triï.",
           tit: "Què inclou cada pla?", b: "Bàsic", p: "Prèmium", nA: "📱 Anonta", nI: "🗺️ Itineraris",
-          a: [["Viatges actius alhora", "Fins a 10", "Il·limitats"], ["App per als clients: itinerari, serveis, documents i «Avui»", "✓", "✓"], ["Xat amb els clients i notificacions al mòbil", "✓", "✓"], ["Duplicar viatges", "✓", "✓"], ["El teu logo i els teus colors a l'app", "Marca Anonta", "✓"], ["IA: omplir els serveis des del PDF i fer l'itinerari", "—", "✓"], ["Cobraments a l'app (transferència, Bizum, targeta)", "—", "✓"]],
+          a: [["Viatges actius alhora", "Fins a 10", "Il·limitats"], ["App per als clients: itinerari, serveis, documents i «Avui»", "✓", "✓"], ["Xat amb els clients i notificacions al mòbil", "✓", "✓"], ["Duplicar viatges", "✓", "✓"], ["El teu logo i els teus colors a l'app", "Marca Anonta", "✓"], ["IA: omplir els serveis des del PDF i fer l'itinerari", "—", "✓"], ["Pagaments pendents i avís al mòbil abans de cada venciment", "✓", "✓"], ["Cobraments a l'app: com pagar (transferència, Bizum, targeta) i «Ja he pagat»", "—", "✓"], ["Recordatori de pagament per correu als clients sense notificacions", "—", "✓"]],
           i: [["Itineraris il·limitats, opcionals, total i preu per persona", "✓", "✓"], ["PDF i passar-los a viatge d'Anonta", "✓", "✓"], ["Redactar amb IA", "—", "✓"], ["Alternatives perquè el client triï", "—", "✓"]] },
     es: { dA_b: "Hasta 10 viajes activos a la vez. App con el logo de Anonta. Sin IA.", dA_p: "Viajes ilimitados, tu logo y tus colores, IA y cobros desde la app.",
           dI_p: "Todo lo del Básico, IA para redactar y alternativas para que el cliente elija.",
           tit: "¿Qué incluye cada plan?", b: "Básico", p: "Prémium", nA: "📱 Anonta", nI: "🗺️ Itinerarios",
-          a: [["Viajes activos a la vez", "Hasta 10", "Ilimitados"], ["App para los clientes: itinerario, servicios, documentos y «Hoy»", "✓", "✓"], ["Chat con los clientes y notificaciones en el móvil", "✓", "✓"], ["Duplicar viajes", "✓", "✓"], ["Tu logo y tus colores en la app", "Marca Anonta", "✓"], ["IA: rellenar los servicios desde el PDF y hacer el itinerario", "—", "✓"], ["Cobros en la app (transferencia, Bizum, tarjeta)", "—", "✓"]],
+          a: [["Viajes activos a la vez", "Hasta 10", "Ilimitados"], ["App para los clientes: itinerario, servicios, documentos y «Hoy»", "✓", "✓"], ["Chat con los clientes y notificaciones en el móvil", "✓", "✓"], ["Duplicar viajes", "✓", "✓"], ["Tu logo y tus colores en la app", "Marca Anonta", "✓"], ["IA: rellenar los servicios desde el PDF y hacer el itinerario", "—", "✓"], ["Pagos pendientes y aviso en el móvil antes de cada vencimiento", "✓", "✓"], ["Cobros en la app: cómo pagar (transferencia, Bizum, tarjeta) y «Ya he pagado»", "—", "✓"], ["Recordatorio de pago por correo a los clientes sin notificaciones", "—", "✓"]],
           i: [["Itinerarios ilimitados, opcionales, total y precio por persona", "✓", "✓"], ["PDF y pasarlos a viaje de Anonta", "✓", "✓"], ["Redactar con IA", "—", "✓"], ["Alternativas para que el cliente elija", "—", "✓"]] }
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -24,6 +24,8 @@
     const preus = taula.querySelectorAll(".preu");
     const det = (i, j, txt) => { const d = preus[i] && preus[i].querySelectorAll(".pla .det")[j]; if(d && d.textContent !== txt) d.textContent = txt; };
     det(0, 0, C.dA_b); det(0, 1, C.dA_p); det(1, 1, C.dI_p);
+    // llista del que inclou Anonta: els cobraments i el recordatori per correu són del Prèmium
+    llista();
     // taula comparativa
     let caixa = document.getElementById("comparaPlans");
     if(!caixa){
@@ -39,11 +41,15 @@
     if(caixa.dataset.lang !== C.tit){ caixa.innerHTML = html; caixa.dataset.lang = C.tit; caixa.querySelector("details").addEventListener("toggle", e => obert = e.target.open); }
     aplicant = false;
   }
+  const LLISTA = { "Pagaments pendents i avisos automàtics": "Pagaments pendents i avisos al mòbil (cobraments des de l'app i recordatori per correu, amb el Prèmium)",
+                   "Pagos pendientes y avisos automáticos": "Pagos pendientes y avisos en el móvil (cobros desde la app y recordatorio por correo, con el Prémium)" };
+  function llista(){ document.querySelectorAll("li").forEach(li => { const n = LLISTA[li.textContent.trim()]; if(n) li.textContent = n; }); }
   function inicia(){
     const taula = document.getElementById("taulaPreus"); if(!taula) return;
     aplica();
     new MutationObserver(aplica).observe(taula, { childList: true, subtree: true, characterData: true });
     new MutationObserver(aplica).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+    new MutationObserver(() => setTimeout(llista, 0)).observe(document.body, { childList: true, subtree: true });
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", inicia); else inicia();
 })();
