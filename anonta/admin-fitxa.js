@@ -82,11 +82,13 @@
         <div class="error" data-pgerr></div>
       </form>
       ${ag === "rimu" ? "" : `<h3 style="margin:18px 0 6px">⏸️ ${L("Desactivar el compte", "Desactivar la cuenta")}</h3>
-      ${F.desactivada_fins
+      ${F.tancada_at && !F.desactivada_fins
+        ? `<p style="margin:0 0 8px"><span class="xip coral">🔒 ${L("Tancat", "Cerrada")}</span> ${L(`Es va tancar el ${dataCurta(String(F.tancada_at).slice(0, 10))}. Encara hi pot entrar per reactivar-lo: tria el pla, el paga i, quan premis «Activar el pla», torna a estar actiu.`, `Se cerró el ${dataCurta(String(F.tancada_at).slice(0, 10))}. Todavía puede entrar para reactivarla: elige el plan, lo paga y, cuando pulses «Activar el plan», vuelve a estar activa.`)}</p>`
+        : F.desactivada_fins
         ? `<p style="margin:0 0 8px"><span class="xip coral">⏸️ ${L("Desactivada", "Desactivada")}</span> ${L(`Pot entrar a mirar fins al <b>${dataCurta(F.desactivada_fins)}</b>; després es tanca sola.`, `Puede entrar a mirar hasta el <b>${dataCurta(F.desactivada_fins)}</b>; después se cierra sola.`)}</p>
            <button class="boto sec petit" type="button" data-react>▶️ ${L("Reactivar el compte", "Reactivar la cuenta")}</button>`
-        : `<p class="meta" style="margin:0 0 8px">${L("Durant 30 dies podrà entrar a mirar i descarregar-ho tot, però no crear res nou; els seus clients continuen veient els viatges. Rep un avís ara i un altre 5 dies abans. Passats els 30 dies ja no hi entra (les dades es conserven i la pots tornar a activar).",
-            "Durante 30 días podrá entrar a mirar y descargarlo todo, pero no crear nada nuevo; sus clientes siguen viendo los viajes. Recibe un aviso ahora y otro 5 días antes. Pasados los 30 días ya no entra (los datos se conservan y la puedes volver a activar).")}</p>
+        : `<p class="meta" style="margin:0 0 8px">${L("Durant 30 dies podrà entrar a mirar i descarregar-ho tot, però no crear res nou; els seus clients continuen veient els viatges. Rep un avís ara i un altre 5 dies abans. Passats els 30 dies es tanca: només hi pot entrar per reactivar-lo triant i pagant un pla (les dades es conserven).",
+            "Durante 30 días podrá entrar a mirar y descargarlo todo, pero no crear nada nuevo; sus clientes siguen viendo los viajes. Recibe un aviso ahora y otro 5 días antes. Pasados los 30 días se cierra: solo puede entrar para reactivarla eligiendo y pagando un plan (los datos se conservan).")}</p>
            <button class="boto sec petit" type="button" data-desact style="color:var(--coral, #c0392b)">⏸️ ${L("Desactivar el compte", "Desactivar la cuenta")}</button>`}`}`;
     {
       const m = el;
