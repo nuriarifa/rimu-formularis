@@ -113,27 +113,32 @@
           <button class="boto sec petit" type="button" data-pagat>${L("Ja he pagat", "Ya he pagado")}</button></div>
       </div>`).join("")}
       ${b.iban ? `<p class="meta" style="margin:8px 0 0">🏦 ${L("També pots pagar per transferència", "También puedes pagar por transferencia")}: <b>${esc(ibanBonic(b.iban))}</b>${b.titular ? ` (${esc(b.titular)})` : ""}. ${L("Després prem «Ja he pagat» i puja el justificant.", "Después pulsa «Ya he pagado» y sube el justificante.")}</p>` : ""}
+      ${b.bizum ? `<p class="meta" style="margin:6px 0 0">📱 ${L("O per Bizum al", "O por Bizum al")} <b>${esc(String(b.bizum).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3"))}</b>. ${L("Després prem «Ja he pagat».", "Después pulsa «Ya he pagado».")}</p>` : ""}
     </div>`;
   }
   function jaPagat(p){
     modal(`<h2>✅ ${L("Ja he pagat", "Ya he pagado")}</h2>
       <p style="margin-top:0"><b>${esc(p.concepte)}</b> · ${preuTxt(p.import)}</p>
       <div class="camp"><label for="jpMet">${L("Com has pagat?", "¿Cómo has pagado?")}</label><select id="jpMet">
-        ${p.enllac ? `<option value="targeta">${L("Amb targeta", "Con tarjeta")}</option>` : ""}<option value="transferencia">${L("Per transferència", "Por transferencia")}</option></select></div>
+        ${p.enllac ? `<option value="targeta">${L("Amb targeta", "Con tarjeta")}</option>` : ""}<option value="transferencia">${L("Per transferència", "Por transferencia")}</option>${(D.banc || {}).bizum ? `<option value="bizum">Bizum</option>` : ""}</select></div>
       <div class="camp" id="jpCompC"><label for="jpComp">${L("Justificant de la transferència (PDF o foto)", "Justificante de la transferencia (PDF o foto)")}</label><input id="jpComp" type="file" accept="application/pdf,image/*"></div>
       <div class="fila"><button class="boto" type="button" id="jpOk">${L("Enviar", "Enviar")}</button><button class="boto sec" type="button" data-tanca>${L("Cancel·la", "Cancelar")}</button></div>
       <div class="error" id="jpErr"></div>`, m => {
       const met = m.querySelector("#jpMet"), cc = m.querySelector("#jpCompC");
-      const mostra = () => cc.style.display = met.value === "transferencia" ? "" : "none"; met.onchange = mostra; mostra();
+      const etiq = cc.querySelector("label");
+      const mostra = () => { cc.style.display = met.value === "targeta" ? "none" : "";
+        etiq.textContent = met.value === "bizum" ? L("Captura del Bizum (opcional)", "Captura del Bizum (opcional)") : L("Justificant de la transferència (PDF o foto)", "Justificante de la transferencia (PDF o foto)"); };
+      met.onchange = mostra; mostra();
       m.querySelector("#jpOk").onclick = async () => {
         const err = m.querySelector("#jpErr"), bt = m.querySelector("#jpOk"), f = m.querySelector("#jpComp").files[0];
         let ruta = null;
+        if(f && f.size > 10 * 1024 * 1024){ err.textContent = L("El fitxer és massa gran (màxim 10 MB).", "El archivo es demasiado grande (máximo 10 MB)."); return; }
         if(met.value === "transferencia"){
           if(!f){ err.textContent = L("Puja el justificant de la transferència.", "Sube el justificante de la transferencia."); return; }
           if(f.size > 10 * 1024 * 1024){ err.textContent = L("El fitxer és massa gran (màxim 10 MB).", "El archivo es demasiado grande (máximo 10 MB)."); return; }
         }
         bt.disabled = true;
-        if(f && met.value === "transferencia"){
+        if(f && met.value !== "targeta"){
           ruta = `${D.id}/${Date.now()}-${AN.nomFitxerSegur ? AN.nomFitxerSegur(f.name) : "justificant"}`;
           const { error: eu } = await sb.storage.from("comprovants").upload(ruta, f, { contentType: f.type || "application/octet-stream" });
           if(eu){ bt.disabled = false; err.textContent = errMsg(eu); return; }
@@ -142,7 +147,7 @@
         if(error){ bt.disabled = false; err.textContent = errMsg(error); return; }
         fetch("https://formsubmit.co/ajax/admin@rimuviatges.com", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
           body: JSON.stringify({ _subject: `Quota pagada: ${D.nom}`, _template: "table", _captcha: "false", _replyto: A.email, "Agència": D.nom, "Concepte": p.concepte,
-            "Import": preuTxt(p.import), "Com": met.value === "targeta" ? "Targeta" : "Transferència", "Justificant": ruta ? "Sí, el tens al panell" : "—",
+            "Import": preuTxt(p.import), "Com": met.value === "targeta" ? "Targeta" : met.value === "bizum" ? "Bizum" : "Transferència", "Justificant": ruta ? "Sí, el tens al panell" : "—",
             "Què has de fer": "Comprova el cobrament i prem «Confirmar el cobrament» (pestanya Agències)", "Panell": new URL("admin.html#agencies", location.href).href }) }).catch(() => {});
         tancarModal(); avis(L("Gràcies! Ho confirmarem en breu.", "¡Gracias! Lo confirmaremos en breve.")); vistaCompte();
       };
