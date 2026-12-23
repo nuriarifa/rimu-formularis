@@ -84,6 +84,7 @@
       ${pla ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--linia)" id="cmPla">${pla}</div>` : ""}
       <p class="meta" style="margin:10px 0 0">${L("Per afegir una altra app, ves a «Les meves apps».", "Para añadir otra app, ve a «Mis apps».")}</p></div>`;
   }
+  const metodeTxt = m => ({ targeta: L("Targeta", "Tarjeta"), transferencia: L("Transferència", "Transferencia"), bizum: "Bizum", efectiu: L("Efectiu", "Efectivo") }[m] || m);
   function blocHistorial(){
     const h = (D && D.historial) || [];
     if(!h.length) return "";
@@ -92,7 +93,7 @@
       ${h.map(p => `<div class="doc" style="display:block;padding:10px 0">
         <div class="fila entre" style="gap:8px;align-items:flex-start"><b>${dataCurta(String(p.data).slice(0, 10))}</b>
           ${p.estat === "activat" ? `<span class="xip verd">✓ ${L("Confirmat", "Confirmado")}</span>` : `<span class="xip blau">⌛ ${L("Pendent de confirmar", "Pendiente de confirmar")}</span>`}</div>
-        <div class="meta">${desc(p.items)}<br>${p.periode === "anual" ? L("Anual", "Anual") : L("Mensual", "Mensual")} · ${preuTxt(p.import)} · ${p.metode === "targeta" ? L("Targeta", "Tarjeta") : L("Transferència", "Transferencia")}</div>
+        <div class="meta">${p.concepte ? esc(p.concepte) : desc(p.items)}<br>${p.periode ? (p.periode === "anual" ? L("Anual", "Anual") : L("Mensual", "Mensual")) + " · " : ""}${preuTxt(p.import)}${p.metode ? " · " + metodeTxt(p.metode) : ""}</div>
         ${p.comprovant ? `<button class="mini" type="button" data-comp="${esc(p.comprovant)}" style="margin-top:4px">📄 ${L("Veure el comprovant", "Ver el justificante")}</button>` : ""}
       </div>`).join("")}</div>`;
   }
