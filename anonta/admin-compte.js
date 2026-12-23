@@ -5,6 +5,7 @@
   const ES_RIMU = () => A.agencia && A.agencia.id === "rimu";
   const NOMS = () => ({ anonta: "🧳 Anonta", formularis: "📝 " + L("Formulari de viatgers", "Formulario de viajeros"), itineraris: "🗺️ " + L("Itineraris i pressupostos", "Itinerarios y presupuestos") });
   const eur = n => { const v = Math.round(n * 100) / 100; return v.toLocaleString(LANG === "es" ? "es-ES" : "ca-ES", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) + " €"; };
+  const ambIva = n => `${L("Import a pagar", "Importe a pagar")}: ${eur(n)}`;   // pagaments creats per l'administradora: ja porten el total (amb IVA)
   const preuTxt = (n, mes) => A.tarifa === "agent"
     ? `${eur(n)}${mes ? "/mes" : ""} + IVA (${eur(n * 1.21)} ${L("amb IVA", "con IVA")})`
     : `${eur(n)}${mes ? "/mes" : ""}${L(" IVA inclòs", " IVA incluido")}`;
@@ -93,7 +94,7 @@
       ${h.map(p => `<div class="doc" style="display:block;padding:10px 0">
         <div class="fila entre" style="gap:8px;align-items:flex-start"><b>${dataCurta(String(p.data).slice(0, 10))}</b>
           ${p.estat === "activat" ? `<span class="xip verd">✓ ${L("Confirmat", "Confirmado")}</span>` : `<span class="xip blau">⌛ ${L("Pendent de confirmar", "Pendiente de confirmar")}</span>`}</div>
-        <div class="meta">${p.concepte ? esc(p.concepte) : desc(p.items)}<br>${p.periode ? (p.periode === "anual" ? L("Anual", "Anual") : L("Mensual", "Mensual")) + " · " : ""}${preuTxt(p.import)}${p.metode ? " · " + metodeTxt(p.metode) : ""}</div>
+        <div class="meta">${p.concepte ? esc(p.concepte) : desc(p.items)}<br>${p.periode ? (p.periode === "anual" ? L("Anual", "Anual") : L("Mensual", "Mensual")) + " · " : ""}${p.concepte ? eur(p.import) : preuTxt(p.import)}${p.metode ? " · " + metodeTxt(p.metode) : ""}</div>
         <div class="fila" style="gap:6px;margin-top:4px">${p.factura ? `<button class="boto sec petit" type="button" data-comp="${esc(p.factura)}">🧾 ${L("Descarregar la factura", "Descargar la factura")}</button>` : ""}
         ${p.comprovant ? `<button class="mini" type="button" data-comp="${esc(p.comprovant)}">📄 ${L("Veure el comprovant", "Ver el justificante")}</button>` : ""}</div>
       </div>`).join("")}</div>`;
@@ -107,7 +108,7 @@
     const b = D.banc || {};
     return `<div class="targeta" id="cmPend" style="border-left:4px solid var(--accent, var(--blau))"><h2 style="margin-top:0">💳 ${L("Pendent de pagar", "Pendiente de pago")}</h2>
       ${ll.map(p => `<div class="doc" style="display:block;padding:10px 0" data-pend="${p.id}">
-        <b>${esc(p.concepte)}</b><div class="meta">${preuTxt(p.import)}${p.venciment ? ` · ${L("abans del", "antes del")} ${dataCurta(p.venciment)}` : ""}</div>
+        <b>${esc(p.concepte)}</b><div class="meta">${ambIva(p.import)}${p.venciment ? ` · ${L("abans del", "antes del")} ${dataCurta(p.venciment)}` : ""}</div>
         <div class="fila" style="gap:6px;margin-top:8px">
           ${p.enllac ? `<a class="boto petit" href="${esc(p.enllac)}" target="_blank" rel="noopener">💳 ${L("Pagar amb targeta o Bizum", "Pagar con tarjeta o Bizum")}</a>` : ""}
           <button class="boto sec petit" type="button" data-pagat>${L("Ja he pagat", "Ya he pagado")}</button></div>
@@ -118,7 +119,7 @@
   }
   function jaPagat(p){
     modal(`<h2>✅ ${L("Ja he pagat", "Ya he pagado")}</h2>
-      <p style="margin-top:0"><b>${esc(p.concepte)}</b> · ${preuTxt(p.import)}</p>
+      <p style="margin-top:0"><b>${esc(p.concepte)}</b><br>${ambIva(p.import)}</p>
       <div class="camp"><label for="jpMet">${L("Com has pagat?", "¿Cómo has pagado?")}</label><select id="jpMet">
         ${p.enllac ? `<option value="targeta">${L("Des de l'enllaç (targeta o Bizum)", "Desde el enlace (tarjeta o Bizum)")}</option>` : ""}<option value="transferencia">${L("Per transferència", "Por transferencia")}</option>${(D.banc || {}).bizum ? `<option value="bizum">${L("Bizum al número", "Bizum al número")} ${esc(String(D.banc.bizum).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3"))}</option>` : ""}</select></div>
       <div class="camp" id="jpCompC"><label for="jpComp">${L("Justificant de la transferència (PDF o foto)", "Justificante de la transferencia (PDF o foto)")}</label><input id="jpComp" type="file" accept="application/pdf,image/*"></div>
@@ -147,7 +148,7 @@
         if(error){ bt.disabled = false; err.textContent = errMsg(error); return; }
         fetch("https://formsubmit.co/ajax/admin@rimuviatges.com", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
           body: JSON.stringify({ _subject: `Quota pagada: ${D.nom}`, _template: "table", _captcha: "false", _replyto: A.email, "Agència": D.nom, "Concepte": p.concepte,
-            "Import": preuTxt(p.import), "Com": met.value === "targeta" ? "Des de l'enllaç (targeta o Bizum)" : met.value === "bizum" ? "Bizum al teu número" : "Transferència", "Justificant": ruta ? "Sí, el tens al panell" : "—",
+            "Import": eur(p.import), "Com": met.value === "targeta" ? "Des de l'enllaç (targeta o Bizum)" : met.value === "bizum" ? "Bizum al teu número" : "Transferència", "Justificant": ruta ? "Sí, el tens al panell" : "—",
             "Què has de fer": "Comprova el cobrament i prem «Confirmar el cobrament» (pestanya Agències)", "Panell": new URL("admin.html#agencies", location.href).href }) }).catch(() => {});
         tancarModal(); avis(L("Gràcies! Ho confirmarem en breu.", "¡Gracias! Lo confirmaremos en breve.")); vistaCompte();
       };
