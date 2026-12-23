@@ -17,7 +17,7 @@
     itineraris: { prova: L("🎁 Mes de prova", "🎁 Mes de prueba"), activa: L("✓ Activa (ha pagat)", "✓ Activa (ha pagado)") }
     };
   };
-  let SOLS = [], AGS = [];
+  let SOLS = [], AGS = [], COBR = { toca: [], oberts: [] }, CERCA = "";
   if(!document.getElementById("estilAgFila")) document.head.insertAdjacentHTML("beforeend", `<style id="estilAgFila">
     .agFila summary::-webkit-details-marker{display:none}
     .agFila[open] summary{border-bottom:1px solid var(--linia);margin-bottom:12px}
@@ -33,7 +33,8 @@
 
   window.vistaAgencies = async function(){
     pantalla.innerHTML = `<p class="meta">${L("Carregant…", "Cargando…")}</p>`;
-    const [s, a, tf, us] = await Promise.all([sb.rpc("ag_admin_sollicituds"), sb.rpc("ag_admin_agencies"), sb.rpc("ag_admin_tarifes"), sb.rpc("ag_admin_us")]);
+    const [s, a, tf, us, cb] = await Promise.all([sb.rpc("ag_admin_sollicituds"), sb.rpc("ag_admin_agencies"), sb.rpc("ag_admin_tarifes"), sb.rpc("ag_admin_us"), sb.rpc("ag_admin_cobraments")]);
+    COBR = cb.data || { toca: [], oberts: [] };
     if(s.error || a.error){ pantalla.innerHTML = `<div class="error">${esc(errMsg(s.error || a.error))}</div>`; return; }
     SOLS = s.data || []; AGS = a.data || [];
     const tarifes = new Map((tf.data || []).map(x => [x.id, x.tarifa]));
@@ -42,16 +43,19 @@
     AGS.forEach(x => x.us = usos.get(x.id));
     pantalla.innerHTML = `
       <h2 style="margin:0 0 14px">${L("Agències", "Agencias")}</h2>
+      <div id="agResum"></div>
       <div class="targeta">
         <h2>🎁 ${L("Sol·licituds de prova", "Solicitudes de prueba")}</h2>
         <div id="solLlista">${SOLS.length ? "" : `<p class="meta" style="margin:0">${L("No n'hi ha cap de pendent.", "No hay ninguna pendiente.")}</p>`}</div>
         <div id="benvinguda" class="amagat"></div>
       </div>
       <div id="anualLlista"></div>
+      <div class="camp" style="margin:6px 0 4px"><input id="agCerca" type="search" placeholder="🔎 ${L("Busca una agència pel nom o el correu", "Busca una agencia por el nombre o el correo")}" value="${esc(CERCA)}"></div>
       <div id="agLlista"></div>
-      <p class="ajuda">${L("Cada agència només té les apps que hi surten activades. <b>Mes de prova</b>: pot crear coses fins a la data; després només pot mirar. <b>Activa</b> o un pla: sense data de final. <b>Donar de baixa</b>: ja no hi entra, però les dades es conserven. A Anonta, el pla decideix la marca: <b>Bàsic</b> amb la marca Anonta; <b>Prova</b> i <b>Prèmium</b> amb el logo de l'agència. Al costat de cada pla hi surt el preu que li toca: d'agent sense IVA, o de fora amb IVA inclòs. A cada agència tries si veu els preus d'agent o els de fora (els de la web, amb IVA inclòs).",
-        "Cada agencia solo tiene las apps que salen activadas. <b>Mes de prueba</b>: puede crear cosas hasta la fecha; después solo puede mirar. <b>Activa</b> o un plan: sin fecha de final. <b>Dar de baja</b>: ya no entra, pero los datos se conservan. En Anonta, el plan decide la marca: <b>Básico</b> con la marca Anonta; <b>Prueba</b> y <b>Prémium</b> con el logo de la agencia. Junto a cada plan sale el precio que le corresponde: de agente sin IVA, o de fuera con IVA incluido. En cada agencia eliges si ve los precios de agente o los de fuera (los de la web, con IVA incluido).")}</p>`;
-    pintaSols(); pintaAgs(); pintaAnuals();
+      <p class="ajuda">${L("Cada agència només té les apps que hi surten activades. <b>Mes de prova</b>: pot crear coses fins a la data; després només pot mirar. <b>Activa</b> o un pla: sense data de final. <b>Donar de baixa</b>: ja no hi entra, però les dades es conserven. <b>Desactivar el compte</b> (a la fitxa de l'agència): 30 dies només pot mirar i després es tanca sol. A Anonta, el pla decideix la marca: <b>Bàsic</b> amb la marca Anonta; <b>Prova</b> i <b>Prèmium</b> amb el logo de l'agència. Al costat de cada pla hi surt el preu que li toca: d'agent sense IVA, o de fora amb IVA inclòs. A cada agència tries si veu els preus d'agent o els de fora (els de la web, amb IVA inclòs).",
+        "Cada agencia solo tiene las apps que salen activadas. <b>Mes de prueba</b>: puede crear cosas hasta la fecha; después solo puede mirar. <b>Activa</b> o un plan: sin fecha de final. <b>Dar de baja</b>: ya no entra, pero los datos se conservan. <b>Desactivar la cuenta</b> (en la ficha de la agencia): 30 días solo puede mirar y después se cierra sola. En Anonta, el plan decide la marca: <b>Básico</b> con la marca Anonta; <b>Prueba</b> y <b>Prémium</b> con el logo de la agencia. Junto a cada plan sale el precio que le corresponde: de agente sin IVA, o de fuera con IVA incluido. En cada agencia eliges si ve los precios de agente o los de fuera (los de la web, con IVA incluido).")}</p>`;
+    $("agCerca").oninput = e => { CERCA = e.target.value; pintaAgs(); };
+    pintaResum(); pintaSols(); pintaAgs(); pintaAnuals();
   };
 
   // Agències que han demanat la baixa o passar alguna app al pla anual
@@ -168,6 +172,7 @@
   const enProvaApp = (a, k) => { const x = a[k] || {}; return x.actiu && x.prova_fins && (k !== "anonta" || x.pla === "prova"); };
   function estatAg(a){
     const actives = APPS_K.filter(k => (a[k] || {}).actiu);
+    if(a.desactivada_fins) return "desactivada";
     if(!actives.length) return "baixa";
     if(actives.some(k => !enProvaApp(a, k))) return "paga";
     return actives.some(k => diesFins(a[k].prova_fins) >= 0) ? "prova" : "acabada";
@@ -175,6 +180,7 @@
   // Coses que demanen la teva atenció (com més pes, més amunt)
   function atencio(a){
     const r = [], u = a.us || {};
+    if(a.desactivada_fins) r.push([4, "coral", `⏸️ ${L("Desactivada · es tanca el", "Desactivada · se cierra el")} ${dataCurta(a.desactivada_fins)}`]);
     Object.keys(a.demana_baixa || {}).forEach(k => r.push([5, "coral", `👋 ${L("Vol la baixa", "Quiere la baja")} · ${NOM_APP()[k]}`]));
     (a.demana_anual || []).forEach(k => r.push([4, "coral", `📅 ${L("Vol l'anual", "Quiere el anual")} · ${NOM_APP()[k]}`]));
     if(a.id !== "rimu"){
@@ -211,19 +217,54 @@
   }
   let PEST = null;
   const OBERTES = new Set();
-  const PESTANYES = () => [["prova", "🎁 " + L("En prova", "En prueba")], ["paga", "💶 " + L("Paguen", "Pagan")], ["acabada", "⏳ " + L("Prova acabada", "Prueba terminada")], ["baixa", "🚪 " + L("Baixes", "Bajas")]];
+  const PESTANYES = () => [["prova", "🎁 " + L("En prova", "En prueba")], ["paga", "💶 " + L("Paguen", "Pagan")], ["acabada", "⏳ " + L("Prova acabada", "Prueba terminada")], ["desactivada", "⏸️ " + L("Desactivades", "Desactivadas")], ["baixa", "🚪 " + L("Baixes", "Bajas")]];
+
+  // ---- Resum a dalt: quantes n'hi ha de cada, quant cobres al mes i què tens pendent ----
+  function preuMesBase(a, k){
+    if(!window.TARIFES) return 0;
+    const x = a[k] || {}, web = a.tarifa !== "agent", T = TARIFES[web ? "web" : "agent"];
+    let p = k === "anonta" ? T.anonta[x.pla === "basic" ? "basic" : "premium"] : k === "itineraris" ? T.itineraris[x.ia ? "premium" : "basic"] : T.formularis;
+    if(web) p = p / 1.21;                                     // sempre sense IVA
+    if(x.periode === "anual") p = p * (TARIFES.mesosAny || 10) / 12;
+    return p;
+  }
+  function pintaResum(){
+    const n = {}; AGS.filter(a => a.id !== "rimu").forEach(a => n[estatAg(a)] = (n[estatAg(a)] || 0) + 1);
+    let mes = 0;
+    AGS.filter(a => a.id !== "rimu" && !a.desactivada_fins).forEach(a => {
+      const pag = APPS_K.filter(k => (a[k] || {}).actiu && !enProvaApp(a, k) && !(a.gratuites || []).includes(k));
+      const pack = pag.length === 3 ? 1 - ((window.TARIFES && TARIFES.descomptePack) || 0) / 100 : 1;
+      mes += pag.reduce((s, k) => s + preuMesBase(a, k), 0) * pack;
+    });
+    const toca = new Set((COBR.toca || []).map(x => x.agencia_id + x.renova)).size;
+    const pend = (COBR.oberts || []).filter(p => p.estat === "pendent"), pagats = (COBR.oberts || []).filter(p => p.estat === "pagat");
+    const eurR = v => (Math.round(v * 100) / 100).toLocaleString(LANG === "es" ? "es-ES" : "ca-ES", { maximumFractionDigits: 0 }) + " €";
+    const caixa = (ic, num, txt, coral) => `<div style="flex:1 1 120px;padding:10px 12px;border-radius:10px;background:${coral ? "var(--coral-clar, #fdecea)" : "var(--fons, #f6f7f9)"}"><div style="font-size:1.3em;font-weight:700">${ic} ${num}</div><div class="meta">${txt}</div></div>`;
+    $("agResum").innerHTML = `<div class="targeta"><div class="fila" style="gap:8px;flex-wrap:wrap">
+      ${caixa("🎁", n.prova || 0, L("en prova", "en prueba"))}
+      ${caixa("💶", n.paga || 0, L("paguen", "pagan"))}
+      ${caixa("⏳", n.acabada || 0, L("prova acabada", "prueba terminada"), n.acabada)}
+      ${n.desactivada ? caixa("⏸️", n.desactivada, L("desactivades", "desactivadas"), true) : ""}
+      ${caixa("📈", eurR(mes), L("al mes, sense IVA", "al mes, sin IVA"))}
+      ${caixa("🔗", toca, L("toca enviar l'enllaç", "toca enviar el enlace"), toca)}
+      ${caixa("⌛", pend.length, L("pendents de pagar", "pendientes de pago"), pend.some(p => (Date.now() - new Date(p.created_at)) / 864e5 >= 2))}
+      ${pagats.length ? caixa("✅", pagats.length, L("per confirmar", "por confirmar"), true) : ""}
+    </div></div>`;
+  }
 
   function pintaAgs(){
     const grups = {}; AGS.forEach(a => (grups[estatAg(a)] = grups[estatAg(a)] || []).push(a));
     if(!PEST || !(grups[PEST] || []).length) PEST = (PESTANYES().find(([k]) => (grups[k] || []).length) || ["prova"])[0];
-    const llista = (grups[PEST] || []).slice().sort((x, y) =>
+    const cerca = CERCA.trim().toLowerCase();
+    const coincideix = a => [a.nom, a.id, a.email_avis, a.fact_rao, a.whatsapp, ...(a.usuaris || [])].some(v => v && String(v).toLowerCase().includes(cerca));
+    const llista = (cerca ? AGS.filter(coincideix) : (grups[PEST] || [])).slice().sort((x, y) =>
       (x.id === "rimu") - (y.id === "rimu")
       || atencio(y).reduce((s, v) => s + v[0], 0) - atencio(x).reduce((s, v) => s + v[0], 0)
       || dataPropera(x) - dataPropera(y) || x.nom.localeCompare(y.nom));
     $("agLlista").innerHTML = `
       <nav class="pestanyes" id="pestAg" style="margin:4px 0 12px;flex-wrap:wrap">
         ${PESTANYES().map(([k, t]) => { const n = (grups[k] || []).length, av = (grups[k] || []).some(a => atencio(a).some(v => v[0] >= 3));
-          return `<button type="button" data-pest="${k}" class="${k === PEST ? "actiu" : ""}">${t} <span class="xip${av ? " coral" : ""}" style="margin-left:4px">${n}</span></button>`; }).join("")}
+          return `<button type="button" data-pest="${k}" class="${k === PEST && !cerca ? "actiu" : ""}">${t} <span class="xip${av ? " coral" : ""}" style="margin-left:4px">${n}</span></button>`; }).join("")}
       </nav>
       ${llista.length ? llista.map(a => {
         const at = atencio(a);
@@ -250,7 +291,7 @@
             ${APPS_K.map(k => filaApp(a, k)).join("")}
           </div>
         </details>`; }).join("") : `<p class="meta">${L("No n'hi ha cap.", "No hay ninguna.")}</p>`}`;
-    $("pestAg").querySelectorAll("[data-pest]").forEach(b => b.onclick = () => { PEST = b.dataset.pest; pintaAgs(); });
+    $("pestAg").querySelectorAll("[data-pest]").forEach(b => b.onclick = () => { PEST = b.dataset.pest; CERCA = ""; if($("agCerca")) $("agCerca").value = ""; pintaAgs(); });
     $("agLlista").querySelectorAll("details.agFila").forEach(d => d.addEventListener("toggle", () => {
       d.open ? OBERTES.add(d.dataset.agid) : OBERTES.delete(d.dataset.agid);
       d.querySelector(".agFletxa").textContent = d.open ? "▴" : "▾";
