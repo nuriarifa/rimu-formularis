@@ -1,5 +1,6 @@
 // Anonta · App del client
-const sb = supabase.createClient(RIMU.SUPABASE_URL, RIMU.SUPABASE_KEY, { auth: { storageKey: "anonta-client" } });
+// (sense connexió i sense la llibreria guardada, sb queda buit i l'app tira de la còpia guardada al mòbil)
+const sb = window.supabase ? supabase.createClient(RIMU.SUPABASE_URL, RIMU.SUPABASE_KEY, { auth: { storageKey: "anonta-client" } }) : null;
 const { esc, text, euros } = AN;
 const main = document.getElementById("main");
 const S = { idioma: null, client: null, viatges: [], marca: undefined, tr: {}, trCache: {} };
@@ -489,4 +490,5 @@ function activarBanner(){
 }
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
-inici();
+// s'engega quan tots els fitxers de l'app ja s'han carregat (així els complements, com el de «sense connexió», ja hi són)
+if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => inici()); else inici();

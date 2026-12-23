@@ -1,20 +1,34 @@
-// Anonta: permet instal·lar l'app. Sempre intenta la xarxa primer (dades al dia);
-// si no hi ha connexió, mostra l'última versió guardada de les pàgines de l'app.
-const CACHE = "anonta-v1";
-self.addEventListener("install", e => self.skipWaiting());
+// Anonta: permet instal·lar l'app i fer-la servir sense connexió.
+//  - Pàgines i fitxers de l'app: sempre la xarxa primer (dades al dia); sense connexió, l'última versió guardada.
+//  - En instal·lar-se, ja guarda tot el que cal per obrir l'app del client sense internet (també la llibreria de Supabase).
+//  - Els documents que el client guarda al mòbil són a una altra memòria («anonta-docs-v1») i no s'esborren en actualitzar.
+const CACHE = "anonta-v2", DOCS = "anonta-docs-v1";
+const APP = ["./", "index.html", "anonta.css", "../estil.css", "../config.js", "../logo.js", "comu.js", "serveis.js", "demo.js",
+  "marca-fixa.js", "app.js", "app-sessio.js", "app-serveis.js", "app-docs-serveis.js", "app-plegar.js", "app-avui.js",
+  "app-pagaments.js", "xat.js", "app-missatges.js", "app-instal.js", "app-sense-connexio.js", "icona-anonta.svg", "logo-anonta.svg",
+  "manifest.webmanifest"];
+const LLIBRERIA = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+self.addEventListener("install", e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled([
+    ...APP.map(f => c.add(new Request(f, { cache: "reload" }))),
+    fetch(LLIBRERIA, { mode: "no-cors" }).then(r => c.put(LLIBRERIA, r))
+  ])));
+});
 self.addEventListener("activate", e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
+  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== DOCS).map(k => caches.delete(k)))).then(() => self.clients.claim())
 ));
 self.addEventListener("fetch", e => {
   const req = e.request;
   if(req.method !== "GET") return;
   const url = new URL(req.url);
-  if(url.origin !== location.origin) return; // Supabase i fitxers: sempre directes
+  const llibreria = url.href.startsWith("https://cdn.jsdelivr.net/npm/@supabase/supabase-js");
+  if(url.origin !== location.origin && !llibreria) return; // Supabase i fitxers: sempre directes
   e.respondWith(
     fetch(req).then(res => {
-      if(res.ok){ const c = res.clone(); caches.open(CACHE).then(cache => cache.put(req, c)); }
+      if(res.ok || res.type === "opaque"){ const c = res.clone(); caches.open(CACHE).then(cache => cache.put(llibreria ? LLIBRERIA : req, c)); }
       return res;
-    }).catch(() => caches.match(req))
+    }).catch(() => caches.match(llibreria ? LLIBRERIA : req).then(r => r || (req.mode === "navigate" ? caches.match(req, { ignoreSearch: true }).then(r2 => r2 || caches.match("index.html")) : undefined)))
   );
 });
 
