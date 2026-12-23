@@ -51,7 +51,9 @@
         [L("Duplicar viatges", "Duplicar viajes"), si, si],
         [L("El teu logo i els teus colors a l'app", "Tu logo y tus colores en la app"), L("Marca Anonta", "Marca Anonta"), si],
         [L("IA: omplir els serveis des del PDF i fer l'itinerari", "IA: rellenar los servicios desde el PDF y hacer el itinerario"), no, si],
-        [L("Cobraments a l'app (transferència, Bizum, targeta)", "Cobros en la app (transferencia, Bizum, tarjeta)"), no, si]
+        [L("Pagaments pendents i avís al mòbil abans de cada venciment", "Pagos pendientes y aviso en el móvil antes de cada vencimiento"), si, si],
+        [L("Cobraments a l'app: com pagar (transferència, Bizum, targeta) i «Ja he pagat»", "Cobros en la app: cómo pagar (transferencia, Bizum, tarjeta) y «Ya he pagado»"), no, si],
+        [L("Recordatori de pagament per correu als clients sense notificacions", "Recordatorio de pago por correo a los clientes sin notificaciones"), no, si]
       ],
       itineraris: [
         [L("Itineraris il·limitats, opcionals, total i preu per persona", "Itinerarios ilimitados, opcionales, total y precio por persona"), si, si],
@@ -152,7 +154,7 @@
       const d = ant[app];
       if(app === "anonta") return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().anonta}</b>
         ${opc(app, "basic", L("Bàsic", "Básico"), L(`Fins a ${LIMIT_BASIC} viatges actius alhora i l'app per als clients, amb la marca Anonta.`, `Hasta ${LIMIT_BASIC} viajes activos a la vez y la app para los clientes, con la marca Anonta.`), preuApp("anonta", "basic"), d === "basic")}
-        ${opc(app, "premium", L("Prèmium", "Prémium"), L("Viatges il·limitats, el teu logo i colors, la IA que omple els serveis des del PDF i els cobraments des de l'app.", "Viajes ilimitados, tu logo y colores, la IA que rellena los servicios desde el PDF y los cobros desde la app."), preuApp("anonta", "premium"), d === "premium" || !d)}
+        ${opc(app, "premium", L("Prèmium", "Prémium"), L("Viatges il·limitats, el teu logo i colors, la IA que omple els serveis des del PDF, els cobraments des de l'app i el recordatori de pagament per correu.", "Viajes ilimitados, tu logo y colores, la IA que rellena los servicios desde el PDF, los cobros desde la app y el recordatorio de pago por correo."), preuApp("anonta", "premium"), d === "premium" || !d)}
         ${opc(app, "", L("No el vull", "No lo quiero"), "", null, d === "")}</div>`;
       if(app === "formularis") return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().formularis}</b>
         ${opc(app, "activa", L("El vull", "Lo quiero"), "", preuApp("formularis"), d === "activa" || !d)}
