@@ -1,0 +1,260 @@
+// Anonta · Triar el pla des del panell (quan s'acaba la prova) i pagar-lo.
+//  Agència: tria el pla de cada app que té en prova (i mensual o anual) → rep l'enllaç de pagament (targeta)
+//           o paga per transferència i puja el comprovant → «Ja he pagat».
+//  Administradora (pestanya Agències): veu les peticions, hi enganxa l'enllaç de pagament, mira el comprovant i activa el pla.
+(function(){
+  if(DEMO) return;
+  const NOMS = () => ({ anonta: "🧳 Anonta", formularis: "📝 " + L("Formulari de viatgers", "Formulario de viajeros"), itineraris: "🗺️ " + L("Itineraris i pressupostos", "Itinerarios y presupuestos") });
+  const ES_RIMU = () => A.agencia && A.agencia.id === "rimu";
+  const eur = n => { const v = Math.round(n * 100) / 100; return v.toLocaleString(LANG === "es" ? "es-ES" : "ca-ES", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) + " €"; };
+  const ibanBonic = s => String(s || "").replace(/\s/g, "").replace(/(.{4})/g, "$1 ").trim();
+  const avisaNuria = (assumpte, camps) => fetch("https://formsubmit.co/ajax/admin@rimuviatges.com", {
+    method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({ _subject: assumpte, _template: "table", _captcha: "false", _replyto: A.email, ...camps,
+      "Gestiona-ho al panell": new URL("admin.html#agencies", location.href).href })
+  }).catch(() => {});
+  let ESTAT = null;
+
+  // ---------- Preus ----------
+  const T = () => (window.TARIFES || {})[A.tarifa === "agent" ? "agent" : "web"] || { formularis: 5, anonta: { basic: 20, premium: 25 }, itineraris: { basic: 10, premium: 15 } };
+  const preuApp = (app, pla) => app === "formularis" ? T().formularis : (T()[app] || {})[pla] || 0;
+  const iva = () => A.tarifa === "agent" ? L(" + IVA", " + IVA") : L(" IVA inclòs", " IVA incluido");
+  function total(items, periode){
+    const apps = (A.apps || {});
+    // descompte del pack si, amb el que tria, tindrà les tres apps
+    const tindra = ["anonta", "formularis", "itineraris"].every(k => items.some(x => x.app === k) || (apps[k] && apps[k].actiu && !enProva(k)));
+    let t = items.reduce((s, x) => s + preuApp(x.app, x.pla), 0);
+    if(tindra) t = t * (1 - ((window.TARIFES && TARIFES.descomptePack) || 10) / 100);
+    return { mes: t, total: periode === "anual" ? t * ((window.TARIFES && TARIFES.mesosAny) || 10) : t, pack: tindra };
+  }
+  function enProva(k){
+    const a = (A.apps || {})[k] || {};
+    if(!a.actiu) return false;
+    return k === "anonta" ? a.pla === "prova" : !!a.prova_fins;
+  }
+  const appsEnProva = () => ["anonta", "formularis", "itineraris"].filter(enProva);
+  const descItems = items => items.map(x => `${NOMS()[x.app]}${x.app === "formularis" ? "" : " · " + (x.pla === "premium" ? L("Prèmium", "Prémium") : L("Bàsic", "Básico"))}`).join("<br>");
+
+  async function carrega(){
+    const { data } = await sb.rpc("ag_pla_estat");
+    ESTAT = data || {};
+    return ESTAT;
+  }
+
+  // ---------- Bloc d'estat (banda de la prova i «Les meves apps») ----------
+  function blocEstat(petit){
+    const p = ESTAT && ESTAT.peticio;
+    const obert = p && ["demanat", "enllac", "pagat"].includes(p.estat);
+    if(!obert && !appsEnProva().length) return "";
+    if(!obert) return petit
+      ? `<div style="margin-top:8px"><button class="boto petit" type="button" data-pla="triar">💳 ${L("Tria el teu pla", "Elige tu plan")}</button></div>`
+      : `<p style="margin:0 0 10px">${L("Quan s'acabi la prova, tria quin pla vols i el pagues des d'aquí mateix.", "Cuando termine la prueba, elige qué plan quieres y págalo desde aquí mismo.")}</p>
+         <button class="boto" type="button" data-pla="triar">💳 ${L("Tria el teu pla", "Elige tu plan")}</button>`;
+    const cap = `<b>${L("El teu pla", "Tu plan")}:</b> ${descItems(p.items).replace(/<br>/g, " · ")} · ${p.periode === "anual" ? L("anual", "anual") : L("mensual", "mensual")} · ${eur(p.import)}${iva()}`;
+    if(p.estat === "pagat") return `<div style="margin-top:8px"><span class="xip verd">✓ ${L("Pagament enviat", "Pago enviado")}</span> <span class="meta">${L("Activarem el pla en breu.", "Activaremos el plan en breve.")}</span><div class="meta" style="margin-top:4px">${cap}</div></div>`;
+    return `<div style="margin-top:8px">
+      ${p.estat === "enllac" ? `<span class="xip verd">💳 ${L("Ja pots pagar", "Ya puedes pagar")}</span>` : `<span class="xip blau">⌛ ${L("Hem rebut la teva tria", "Hemos recibido tu elección")}</span>`}
+      <div class="meta" style="margin:4px 0 8px">${cap}${p.estat === "demanat" ? "<br>" + L("T'enviarem l'enllaç per pagar amb targeta. Si ho prefereixes, ja pots pagar per transferència.", "Te enviaremos el enlace para pagar con tarjeta. Si lo prefieres, ya puedes pagar por transferencia.") : ""}</div>
+      <button class="boto petit" type="button" data-pla="pagar">💳 ${L("Pagar", "Pagar")}</button>
+      <button class="mini" type="button" data-pla="triar">${L("Canviar la tria", "Cambiar la elección")}</button></div>`;
+  }
+  function lliga(arrel){
+    arrel.querySelectorAll('[data-pla="triar"]').forEach(b => b.onclick = triar);
+    arrel.querySelectorAll('[data-pla="pagar"]').forEach(b => b.onclick = pagar);
+  }
+  function refresca(){
+    $("plaBanda")?.remove();
+    const banda = $("bandaProva");
+    if(banda && !banda.classList.contains("amagat")){
+      const h = blocEstat(true);
+      if(h){ banda.insertAdjacentHTML("beforeend", `<div id="plaBanda">${h}</div>`); lliga($("plaBanda")); }
+    }
+    if($("plaApps")){ const h = blocEstat(false); $("plaApps").querySelector(".cos").innerHTML = h; lliga($("plaApps")); if(!h) $("plaApps").remove(); }
+  }
+
+  const prova0 = comprovarProva;
+  comprovarProva = async function(){
+    const r = await prova0();
+    if(ES_RIMU() || A.superadmin && ES_RIMU()) return r;
+    try{ await carrega(); refresca(); }catch(e){}
+    return r;
+  };
+
+  const apps0 = window.vistaApps;
+  if(apps0) window.vistaApps = function(){
+    apps0();
+    if(ES_RIMU() || !ESTAT) return;
+    const h = blocEstat(false);
+    if(!h) return;
+    const tit = pantalla.querySelector("h2");
+    (tit ? tit.nextElementSibling || tit : pantalla).insertAdjacentHTML("afterend", `<div class="targeta" id="plaApps" style="border-left:4px solid var(--accent, var(--blau))"><h2 style="margin-top:0">💳 ${L("El teu pla", "Tu plan")}</h2><div class="cos">${h}</div></div>`);
+    lliga($("plaApps"));
+  };
+
+  // ---------- Triar el pla ----------
+  function triar(){
+    const apps = appsEnProva(), p = ESTAT && ESTAT.peticio;
+    const ant = {}; ((p && ["demanat", "enllac"].includes(p.estat)) ? p.items : []).forEach(x => ant[x.app] = x.pla);
+    if(!apps.length) return avis(L("No tens cap app en prova.", "No tienes ninguna app en prueba."), true);
+    const opc = (app, val, tit, desc, preu, def) => `<label class="check" style="margin:6px 0;align-items:flex-start"><input type="radio" name="pl_${app}" value="${val}"${def ? " checked" : ""}>
+      <span><b>${tit}</b>${preu != null ? ` · ${eur(preu)}${L("/mes", "/mes")}` : ""}${desc ? `<br><span class="meta">${desc}</span>` : ""}</span></label>`;
+    const blocs = apps.map(app => {
+      const d = ant[app];
+      if(app === "anonta") return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().anonta}</b>
+        ${opc(app, "basic", L("Bàsic", "Básico"), L("Viatges il·limitats i l'app per als clients, amb la marca Anonta.", "Viajes ilimitados y la app para los clientes, con la marca Anonta."), preuApp("anonta", "basic"), d === "basic")}
+        ${opc(app, "premium", L("Prèmium", "Prémium"), L("A més: el teu logo i colors, la IA que omple els serveis des del PDF i els cobraments des de l'app.", "Además: tu logo y colores, la IA que rellena los servicios desde el PDF y los cobros desde la app."), preuApp("anonta", "premium"), d === "premium" || !d)}
+        ${opc(app, "", L("No el vull", "No lo quiero"), "", null, false)}</div>`;
+      if(app === "formularis") return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().formularis}</b>
+        ${opc(app, "activa", L("El vull", "Lo quiero"), "", preuApp("formularis"), d === "activa" || !d)}
+        ${opc(app, "", L("No el vull", "No lo quiero"), "", null, false)}</div>`;
+      return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().itineraris}</b>
+        ${opc(app, "basic", L("Bàsic", "Básico"), "", preuApp("itineraris", "basic"), d === "basic")}
+        ${opc(app, "premium", L("Prèmium", "Prémium"), L("Amb intel·ligència artificial.", "Con inteligencia artificial."), preuApp("itineraris", "premium"), d === "premium" || !d)}
+        ${opc(app, "", L("No els vull", "No los quiero"), "", null, false)}</div>`;
+    }).join("");
+    modal(`<h2>💳 ${L("Tria el teu pla", "Elige tu plan")}</h2>
+      <p class="meta" style="margin-top:0">${L("Tria què vols mantenir quan s'acabi la prova. Després et farem arribar l'enllaç de pagament, o pots pagar per transferència.", "Elige qué quieres mantener cuando termine la prueba. Después te haremos llegar el enlace de pago, o puedes pagar por transferencia.")}</p>
+      <form id="fPla">${blocs}
+        <div class="targeta" style="margin:10px 0;padding:12px 14px"><b>📅 ${L("Com vols pagar?", "¿Cómo quieres pagar?")}</b>
+          ${opc("periode", "mensual", L("Cada mes", "Cada mes"), "", null, !p || p.periode !== "anual")}
+          ${opc("periode", "anual", L("L'any sencer", "El año entero"), L("Pagues 10 mesos i en tens 12.", "Pagas 10 meses y tienes 12."), null, p && p.periode === "anual")}</div>
+        <div id="plTotal" class="avis" style="margin:10px 0"></div>
+        <div class="fila"><button class="boto" type="submit">${L("Enviar la tria", "Enviar la elección")}</button><button class="boto sec" type="button" data-tanca>${L("Cancel·la", "Cancelar")}</button></div>
+        <div class="error" id="plErr"></div>
+      </form>`, m => {
+      const f = m.querySelector("#fPla");
+      const llegeix = () => ({
+        items: apps.map(app => ({ app, pla: (f.querySelector(`input[name="pl_${app}"]:checked`) || {}).value || "" })).filter(x => x.pla),
+        periode: (f.querySelector('input[name="pl_periode"]:checked') || {}).value || "mensual" });
+      const pinta = () => {
+        const { items, periode } = llegeix(), t = total(items, periode);
+        m.querySelector("#plTotal").innerHTML = !items.length ? L("No has triat cap app.", "No has elegido ninguna app.")
+          : `<b>${L("Total", "Total")}: ${eur(t.total)}${periode === "anual" ? L(" l'any", " al año") : L(" al mes", " al mes")}${iva()}</b>${t.pack ? `<br><span class="meta">${L("Inclou el 10 % de descompte per tenir les tres apps.", "Incluye el 10 % de descuento por tener las tres apps.")}</span>` : ""}${periode === "anual" ? `<br><span class="meta">${L(`Equival a ${eur(t.total / 12)} al mes.`, `Equivale a ${eur(t.total / 12)} al mes.`)}</span>` : ""}`;
+      };
+      f.addEventListener("change", pinta); pinta();
+      f.onsubmit = async e => {
+        e.preventDefault();
+        const { items, periode } = llegeix();
+        if(!items.length){ m.querySelector("#plErr").textContent = L("Tria almenys una app.", "Elige al menos una app."); return; }
+        const t = total(items, periode), boto = f.querySelector("button[type=submit]"); boto.disabled = true;
+        const { error } = await sb.rpc("ag_demanar_pla", { p_items: items, p_periode: periode, p_import: Math.round(t.total * 100) / 100 });
+        if(error){ boto.disabled = false; m.querySelector("#plErr").textContent = errMsg(error); return; }
+        avisaNuria(`Pla triat: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email,
+          "Tria": items.map(x => `${x.app}${x.app === "formularis" ? "" : " " + x.pla}`).join(", "), "Pagament": periode, "Import": eur(t.total) + iva(),
+          "Què has de fer": "Enganxa l'enllaç de pagament a la seva fitxa (pestanya Agències)" });
+        tancarModal();
+        avis(L("Tria enviada ✓ T'enviarem l'enllaç de pagament aviat.", "Elección enviada ✓ Te enviaremos el enlace de pago pronto."));
+        await carrega(); refresca();
+        if((location.hash || "").startsWith("#apps")) window.vistaApps && window.vistaApps();
+      };
+    });
+  }
+
+  // ---------- Pagar ----------
+  function pagar(){
+    const p = ESTAT.peticio, b = ESTAT.banc || {};
+    const concepte = `Anonta ${A.agencia.nom}`;
+    const linia = (etiq, valor, copiable) => `<div class="pag" style="align-items:center"><span><span class="meta">${esc(etiq)}</span><br><b style="word-break:break-all">${esc(valor)}</b></span>${copiable ? `<button class="boto sec petit" type="button" data-copia="${esc(copiable)}">${L("Copia", "Copiar")}</button>` : ""}</div>`;
+    modal(`<h2>💳 ${L("Pagar el teu pla", "Pagar tu plan")}</h2>
+      <p style="margin-top:0">${descItems(p.items)}<br><b>${eur(p.import)}${iva()}</b> · ${p.periode === "anual" ? L("pagament anual", "pago anual") : L("pagament mensual", "pago mensual")}</p>
+      ${p.enllac ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>💳 ${L("Amb targeta", "Con tarjeta")}</b>
+          <p class="meta" style="margin:6px 0 10px">${L("Pagament segur a la pàgina del banc. Quan hagis pagat, torna aquí i prem «Ja he pagat».", "Pago seguro en la página del banco. Cuando hayas pagado, vuelve aquí y pulsa «Ya he pagado».")}</p>
+          <a class="boto ample" href="${esc(p.enllac)}" target="_blank" rel="noopener">💳 ${L("Pagar amb targeta", "Pagar con tarjeta")}</a>
+          <button class="boto sec ample" type="button" id="plTargOk" style="margin-top:8px">✅ ${L("Ja he pagat amb targeta", "Ya he pagado con tarjeta")}</button></div>`
+        : `<p class="meta">${L("Aviat et farem arribar l'enllaç per pagar amb targeta. Si vols, ja pots pagar per transferència:", "Pronto te haremos llegar el enlace para pagar con tarjeta. Si quieres, ya puedes pagar por transferencia:")}</p>`}
+      ${b.iban ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>🏦 ${L("Per transferència", "Por transferencia")}</b>
+          ${b.titular ? linia(L("Titular", "Titular"), b.titular) : ""}${linia("IBAN", ibanBonic(b.iban), b.iban)}
+          ${linia(L("Import", "Importe"), eur(p.import) + iva())}${linia(L("Concepte", "Concepto"), concepte, concepte)}
+          <div class="camp" style="margin-top:10px"><label for="plComp">${L("Puja el comprovant (PDF o foto)", "Sube el justificante (PDF o foto)")}</label><input id="plComp" type="file" accept="application/pdf,image/*"></div>
+          <button class="boto ample" type="button" id="plTransfOk">✅ ${L("Ja he fet la transferència", "Ya he hecho la transferencia")}</button></div>` : ""}
+      <div class="error" id="plErr"></div>
+      <p style="text-align:center;margin:10px 0 0"><button class="boto sec" type="button" data-tanca>${L("Tanca", "Cerrar")}</button></p>`, m => {
+      m.addEventListener("click", async e => {
+        const c = e.target.closest("[data-copia]"); if(!c) return;
+        try{ await navigator.clipboard.writeText(c.dataset.copia); c.textContent = "✓"; }catch{}
+      });
+      const fet = async (metode, comprovant) => {
+        const { error } = await sb.rpc("ag_pla_pagat", { p_id: p.id, p_metode: metode, p_comprovant: comprovant || null });
+        if(error){ m.querySelector("#plErr").textContent = errMsg(error); return false; }
+        avisaNuria(`Pla pagat: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email, "Com": metode === "targeta" ? "Targeta" : "Transferència",
+          "Import": eur(p.import) + iva(), "Comprovant": comprovant ? "Sí, el tens a la seva fitxa" : "—", "Què has de fer": "Comprova el cobrament i prem «Activar el pla»" });
+        tancarModal();
+        avis(L("Gràcies! Activarem el pla en breu.", "¡Gracias! Activaremos el plan en breve."));
+        await carrega(); refresca();
+        if((location.hash || "").startsWith("#apps")) window.vistaApps && window.vistaApps();
+        return true;
+      };
+      const bt = m.querySelector("#plTargOk"); if(bt) bt.onclick = async () => { bt.disabled = true; if(!await fet("targeta")) bt.disabled = false; };
+      const btr = m.querySelector("#plTransfOk");
+      if(btr) btr.onclick = async () => {
+        const fitxer = m.querySelector("#plComp").files[0];
+        if(!fitxer){ m.querySelector("#plErr").textContent = L("Puja el comprovant de la transferència.", "Sube el justificante de la transferencia."); return; }
+        if(fitxer.size > 10 * 1024 * 1024){ m.querySelector("#plErr").textContent = L("El fitxer és massa gran (màxim 10 MB).", "El archivo es demasiado grande (máximo 10 MB)."); return; }
+        btr.disabled = true; btr.textContent = L("Pujant…", "Subiendo…");
+        const ruta = `${A.agencia.id}/${Date.now()}-${AN.nomFitxerSegur ? AN.nomFitxerSegur(fitxer.name) : "comprovant"}`;
+        const { error } = await sb.storage.from("comprovants").upload(ruta, fitxer, { contentType: fitxer.type || "application/octet-stream" });
+        if(error){ btr.disabled = false; btr.textContent = "✅ " + L("Ja he fet la transferència", "Ya he hecho la transferencia"); m.querySelector("#plErr").textContent = errMsg(error); return; }
+        if(!await fet("transferencia", ruta)){ btr.disabled = false; btr.textContent = "✅ " + L("Ja he fet la transferència", "Ya he hecho la transferencia"); }
+      };
+    });
+  }
+
+  // ---------- Administradora: peticions a la pestanya Agències ----------
+  const ag0 = window.vistaAgencies;
+  if(ag0) window.vistaAgencies = async function(){
+    await ag0();
+    if(!A.superadmin || !$("anualLlista")) return;
+    const { data } = await sb.rpc("ag_admin_peticions");
+    const ll = data || [];
+    if(!ll.length) return;
+    const estat = p => p.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")} (${p.metode === "targeta" ? L("targeta", "tarjeta") : L("transferència", "transferencia")})</span>`
+      : p.estat === "enllac" ? `<span class="xip blau">💳 ${L("Enllaç enviat, pendent de pagar", "Enlace enviado, pendiente de pago")}</span>`
+      : `<span class="xip coral">🔗 ${L("Falta l'enllaç de pagament", "Falta el enlace de pago")}</span>`;
+    $("anualLlista").insertAdjacentHTML("afterbegin", `<div class="targeta" id="peticionsPla"><h2>💳 ${L("Volen contractar", "Quieren contratar")}</h2>
+      ${ll.map(p => `<div class="doc" style="flex-wrap:wrap;align-items:flex-start" data-pet="${p.id}">
+        <div class="n" style="min-width:200px"><b>${esc(p.nom)}</b>
+          <span class="meta" style="display:block">${descItems(p.items)}</span>
+          <span class="meta" style="display:block">${p.periode === "anual" ? L("Anual", "Anual") : L("Mensual", "Mensual")} · ${eur(p.import)}${p.tarifa === "agent" ? " + IVA" : L(" IVA inclòs", " IVA incluido")} · ${new Date(p.created_at).toLocaleDateString(LANG === "es" ? "es-ES" : "ca-ES")}</span>
+          ${estat(p)}</div>
+        <div style="flex:1 1 260px">
+          <div class="fila" style="margin:0 0 6px"><input data-enllac placeholder="${L("Enganxa l'enllaç de pagament (https://…)", "Pega el enlace de pago (https://…)")}" value="${esc(p.enllac || "")}" style="flex:1">
+            <button class="boto petit" type="button" data-desa>${p.enllac ? L("Canviar", "Cambiar") : L("Enviar", "Enviar")}</button></div>
+          <div class="fila" style="margin:0">
+            ${p.comprovant ? `<button class="boto sec petit" type="button" data-comp="${esc(p.comprovant)}">📄 ${L("Veure el comprovant", "Ver el justificante")}</button>` : ""}
+            <button class="boto petit" type="button" data-activa>✓ ${L("Activar el pla", "Activar el plan")}</button>
+            <button class="mini perill" type="button" data-anulla>${L("Anul·lar", "Anular")}</button></div>
+        </div></div>`).join("")}
+      <p class="meta" style="margin:8px 0 0">${L("Quan enganxes l'enllaç, a l'agència li arriba una notificació i el veu al seu panell. Quan hagis comprovat el cobrament, prem «Activar el pla»: el pla queda actiu i la data de renovació comença quan s'acaba la prova.",
+        "Cuando pegas el enlace, a la agencia le llega una notificación y lo ve en su panel. Cuando hayas comprobado el cobro, pulsa «Activar el plan»: el plan queda activo y la fecha de renovación empieza cuando termina la prueba.")}</p></div>`);
+    const caixa = $("peticionsPla");
+    caixa.querySelectorAll("[data-pet]").forEach(fila => {
+      const id = fila.dataset.pet, p = ll.find(x => x.id === id);
+      fila.querySelector("[data-desa]").onclick = async () => {
+        const v = fila.querySelector("[data-enllac]").value.trim();
+        if(!/^https?:\/\//i.test(v)) return avis(L("Enganxa un enllaç que comenci per https://", "Pega un enlace que empiece por https://"), true);
+        const { error } = await sb.rpc("ag_admin_peticio_enllac", { p_id: id, p_enllac: v });
+        if(error) return avis(errMsg(error), true);
+        avis(L(`Enllaç enviat a «${p.nom}» ✓`, `Enlace enviado a «${p.nom}» ✓`)); vistaAgencies();
+      };
+      const bc = fila.querySelector("[data-comp]");
+      if(bc) bc.onclick = async () => {
+        const w = window.open("", "_blank");
+        const { data: s, error } = await sb.storage.from("comprovants").createSignedUrl(bc.dataset.comp, 300);
+        if(error || !s){ w && w.close(); return avis(L("No s'ha pogut obrir el comprovant.", "No se ha podido abrir el justificante."), true); }
+        if(w) w.location = s.signedUrl; else location.href = s.signedUrl;
+      };
+      fila.querySelector("[data-activa]").onclick = async () => {
+        if(!confirm(L(`Activar el pla de «${p.nom}»? Fes-ho quan hagis comprovat que t'ha arribat el pagament.`, `¿Activar el plan de «${p.nom}»? Hazlo cuando hayas comprobado que te ha llegado el pago.`))) return;
+        const { error } = await sb.rpc("ag_admin_activar_peticio", { p_id: id });
+        if(error) return avis(errMsg(error), true);
+        avis(L("Pla activat ✓", "Plan activado ✓")); vistaAgencies();
+      };
+      fila.querySelector("[data-anulla]").onclick = async () => {
+        if(!confirm(L(`Anul·lar la petició de «${p.nom}»?`, `¿Anular la petición de «${p.nom}»?`))) return;
+        const { error } = await sb.rpc("ag_admin_anullar_peticio", { p_id: id });
+        if(error) return avis(errMsg(error), true);
+        vistaAgencies();
+      };
+    });
+  };
+})();
