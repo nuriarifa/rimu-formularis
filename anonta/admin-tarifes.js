@@ -1,7 +1,7 @@
 // Anonta · Tarifes dels plans (preus sense IVA) i qui pot fer servir la IA
 const PREU = { basic: 20, premium: 25 };
-const textTarifes = () => L(`<b>Bàsic</b> ${PREU.basic} €/mes (logo d'Anonta, sense IA) o <b>Prèmium</b> ${PREU.premium} €/mes (el teu logo i colors, amb IA). Preus sense IVA.`,
-  `<b>Básico</b> ${PREU.basic} €/mes (logo de Anonta, sin IA) o <b>Prémium</b> ${PREU.premium} €/mes (tu logo y colores, con IA). Precios sin IVA.`);
+const textTarifes = () => L(`<b>Bàsic</b> ${PREU.basic} €/mes (fins a 10 viatges actius, logo d'Anonta, sense IA) o <b>Prèmium</b> ${PREU.premium} €/mes (viatges il·limitats, el teu logo i colors, amb IA). Preus sense IVA.`,
+  `<b>Básico</b> ${PREU.basic} €/mes (hasta 10 viajes activos, logo de Anonta, sin IA) o <b>Prémium</b> ${PREU.premium} €/mes (viajes ilimitados, tu logo y colores, con IA). Precios sin IVA.`);
 // La IA només és al pla Prèmium i durant el mes de prova
 function teIA(){
   if(DEMO) return true;
