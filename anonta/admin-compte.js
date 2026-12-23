@@ -94,8 +94,59 @@
         <div class="fila entre" style="gap:8px;align-items:flex-start"><b>${dataCurta(String(p.data).slice(0, 10))}</b>
           ${p.estat === "activat" ? `<span class="xip verd">✓ ${L("Confirmat", "Confirmado")}</span>` : `<span class="xip blau">⌛ ${L("Pendent de confirmar", "Pendiente de confirmar")}</span>`}</div>
         <div class="meta">${p.concepte ? esc(p.concepte) : desc(p.items)}<br>${p.periode ? (p.periode === "anual" ? L("Anual", "Anual") : L("Mensual", "Mensual")) + " · " : ""}${preuTxt(p.import)}${p.metode ? " · " + metodeTxt(p.metode) : ""}</div>
-        ${p.comprovant ? `<button class="mini" type="button" data-comp="${esc(p.comprovant)}" style="margin-top:4px">📄 ${L("Veure el comprovant", "Ver el justificante")}</button>` : ""}
+        <div class="fila" style="gap:6px;margin-top:4px">${p.factura ? `<button class="boto sec petit" type="button" data-comp="${esc(p.factura)}">🧾 ${L("Descarregar la factura", "Descargar la factura")}</button>` : ""}
+        ${p.comprovant ? `<button class="mini" type="button" data-comp="${esc(p.comprovant)}">📄 ${L("Veure el comprovant", "Ver el justificante")}</button>` : ""}</div>
       </div>`).join("")}</div>`;
+  }
+
+  // ---- Pagaments pendents (quotes que l'administradora ha demanat) ----
+  const ibanBonic = x => String(x || "").replace(/\s/g, "").replace(/(.{4})/g, "$1 ").trim();
+  function blocPendents(){
+    const ll = (D && D.pendents) || [];
+    if(!ll.length) return "";
+    const b = D.banc || {};
+    return `<div class="targeta" id="cmPend" style="border-left:4px solid var(--accent, var(--blau))"><h2 style="margin-top:0">💳 ${L("Pendent de pagar", "Pendiente de pago")}</h2>
+      ${ll.map(p => `<div class="doc" style="display:block;padding:10px 0" data-pend="${p.id}">
+        <b>${esc(p.concepte)}</b><div class="meta">${preuTxt(p.import)}</div>
+        <div class="fila" style="gap:6px;margin-top:8px">
+          ${p.enllac ? `<a class="boto petit" href="${esc(p.enllac)}" target="_blank" rel="noopener">💳 ${L("Pagar amb targeta", "Pagar con tarjeta")}</a>` : ""}
+          <button class="boto sec petit" type="button" data-pagat>${L("Ja he pagat", "Ya he pagado")}</button></div>
+      </div>`).join("")}
+      ${b.iban ? `<p class="meta" style="margin:8px 0 0">🏦 ${L("També pots pagar per transferència", "También puedes pagar por transferencia")}: <b>${esc(ibanBonic(b.iban))}</b>${b.titular ? ` (${esc(b.titular)})` : ""}. ${L("Després prem «Ja he pagat» i puja el justificant.", "Después pulsa «Ya he pagado» y sube el justificante.")}</p>` : ""}
+    </div>`;
+  }
+  function jaPagat(p){
+    modal(`<h2>✅ ${L("Ja he pagat", "Ya he pagado")}</h2>
+      <p style="margin-top:0"><b>${esc(p.concepte)}</b> · ${preuTxt(p.import)}</p>
+      <div class="camp"><label for="jpMet">${L("Com has pagat?", "¿Cómo has pagado?")}</label><select id="jpMet">
+        ${p.enllac ? `<option value="targeta">${L("Amb targeta", "Con tarjeta")}</option>` : ""}<option value="transferencia">${L("Per transferència", "Por transferencia")}</option></select></div>
+      <div class="camp" id="jpCompC"><label for="jpComp">${L("Justificant de la transferència (PDF o foto)", "Justificante de la transferencia (PDF o foto)")}</label><input id="jpComp" type="file" accept="application/pdf,image/*"></div>
+      <div class="fila"><button class="boto" type="button" id="jpOk">${L("Enviar", "Enviar")}</button><button class="boto sec" type="button" data-tanca>${L("Cancel·la", "Cancelar")}</button></div>
+      <div class="error" id="jpErr"></div>`, m => {
+      const met = m.querySelector("#jpMet"), cc = m.querySelector("#jpCompC");
+      const mostra = () => cc.style.display = met.value === "transferencia" ? "" : "none"; met.onchange = mostra; mostra();
+      m.querySelector("#jpOk").onclick = async () => {
+        const err = m.querySelector("#jpErr"), bt = m.querySelector("#jpOk"), f = m.querySelector("#jpComp").files[0];
+        let ruta = null;
+        if(met.value === "transferencia"){
+          if(!f){ err.textContent = L("Puja el justificant de la transferència.", "Sube el justificante de la transferencia."); return; }
+          if(f.size > 10 * 1024 * 1024){ err.textContent = L("El fitxer és massa gran (màxim 10 MB).", "El archivo es demasiado grande (máximo 10 MB)."); return; }
+        }
+        bt.disabled = true;
+        if(f && met.value === "transferencia"){
+          ruta = `${D.id}/${Date.now()}-${AN.nomFitxerSegur ? AN.nomFitxerSegur(f.name) : "justificant"}`;
+          const { error: eu } = await sb.storage.from("comprovants").upload(ruta, f, { contentType: f.type || "application/octet-stream" });
+          if(eu){ bt.disabled = false; err.textContent = errMsg(eu); return; }
+        }
+        const { error } = await sb.rpc("ag_pagament_pagat", { p_id: p.id, p_metode: met.value, p_comprovant: ruta });
+        if(error){ bt.disabled = false; err.textContent = errMsg(error); return; }
+        fetch("https://formsubmit.co/ajax/admin@rimuviatges.com", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ _subject: `Quota pagada: ${D.nom}`, _template: "table", _captcha: "false", _replyto: A.email, "Agència": D.nom, "Concepte": p.concepte,
+            "Import": preuTxt(p.import), "Com": met.value === "targeta" ? "Targeta" : "Transferència", "Justificant": ruta ? "Sí, el tens al panell" : "—",
+            "Què has de fer": "Comprova el cobrament i prem «Confirmar el cobrament» (pestanya Agències)", "Panell": new URL("admin.html#agencies", location.href).href }) }).catch(() => {});
+        tancarModal(); avis(L("Gràcies! Ho confirmarem en breu.", "¡Gracias! Lo confirmaremos en breve.")); vistaCompte();
+      };
+    });
   }
 
   // ---- Dades ----
@@ -185,12 +236,13 @@
     if(error || !data){ pantalla.innerHTML = `<div class="targeta"><p>${L("No s'han pogut carregar les dades del compte.", "No se han podido cargar los datos de la cuenta.")}</p></div>`; return; }
     D = data; A.gratuites = data.gratuites || [];
     pantalla.innerHTML = `<h2 style="margin:0 0 14px">⚙️ ${L("El meu compte", "Mi cuenta")}</h2>
-      ${ES_RIMU() ? "" : blocSubscripcio() + blocHistorial()}
+      ${ES_RIMU() ? "" : blocPendents() + blocSubscripcio() + blocHistorial()}
       ${blocDades()}${blocMarca()}${blocPass()}`;
     lliga();
   };
 
   function lliga(){
+    if($("cmPend")) $("cmPend").querySelectorAll("[data-pend]").forEach(f => f.querySelector("[data-pagat]").onclick = () => jaPagat(D.pendents.find(x => x.id === f.dataset.pend)));
     const sub = $("cmSubs");
     if(sub){
       if(window.PLA_ANONTA && $("cmPla")) PLA_ANONTA.lliga($("cmPla"));
