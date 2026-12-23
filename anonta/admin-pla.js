@@ -92,7 +92,7 @@
     if(p.estat === "pagat") return `<div style="margin-top:8px"><span class="xip verd">✓ ${L("Pagament enviat", "Pago enviado")}</span> <span class="meta">${L("Activarem el pla en breu.", "Activaremos el plan en breve.")}</span><div class="meta" style="margin-top:4px">${cap}</div></div>`;
     return `<div style="margin-top:8px">
       ${p.estat === "enllac" ? `<span class="xip verd">💳 ${L("Ja pots pagar", "Ya puedes pagar")}</span>` : `<span class="xip blau">⌛ ${L("Hem rebut la teva tria", "Hemos recibido tu elección")}</span>`}
-      <div class="meta" style="margin:4px 0 8px">${cap}${p.estat === "demanat" ? "<br>" + L("T'enviarem l'enllaç per pagar amb targeta. Si ho prefereixes, ja pots pagar per transferència.", "Te enviaremos el enlace para pagar con tarjeta. Si lo prefieres, ya puedes pagar por transferencia.") : ""}</div>
+      <div class="meta" style="margin:4px 0 8px">${cap}${p.estat === "demanat" ? "<br>" + L("T'enviarem l'enllaç per pagar amb targeta o Bizum. Si ho prefereixes, ja pots pagar per transferència.", "Te enviaremos el enlace para pagar con tarjeta o Bizum. Si lo prefieres, ya puedes pagar por transferencia.") : ""}</div>
       <button class="boto petit" type="button" data-pla="pagar">💳 ${L("Pagar", "Pagar")}</button>
       <button class="mini" type="button" data-pla="triar">${L("Canviar la tria", "Cambiar la elección")}</button></div>`;
   }
@@ -221,17 +221,18 @@
     const linia = (etiq, valor, copiable) => `<div class="pag" style="align-items:center"><span><span class="meta">${esc(etiq)}</span><br><b style="word-break:break-all">${esc(valor)}</b></span>${copiable ? `<button class="boto sec petit" type="button" data-copia="${esc(copiable)}">${L("Copia", "Copiar")}</button>` : ""}</div>`;
     modal(`<h2>💳 ${L("Pagar el teu pla", "Pagar tu plan")}</h2>
       <p style="margin-top:0">${descItems(p.items)}<br><b>${preuTxt(p.import)}</b> · ${p.periode === "anual" ? L("pagament anual", "pago anual") : L("pagament mensual", "pago mensual")}</p>
-      ${p.enllac ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>💳 ${L("Amb targeta", "Con tarjeta")}</b>
+      ${p.enllac ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>💳 ${L("Amb targeta o Bizum", "Con tarjeta o Bizum")}</b>
           <p class="meta" style="margin:6px 0 10px">${L("Pagament segur a la pàgina del banc. Quan hagis pagat, torna aquí i prem «Ja he pagat».", "Pago seguro en la página del banco. Cuando hayas pagado, vuelve aquí y pulsa «Ya he pagado».")}</p>
-          <a class="boto ample" href="${esc(p.enllac)}" target="_blank" rel="noopener">💳 ${L("Pagar amb targeta", "Pagar con tarjeta")}</a>
-          <button class="boto sec ample" type="button" id="plTargOk" style="margin-top:8px">✅ ${L("Ja he pagat amb targeta", "Ya he pagado con tarjeta")}</button></div>`
-        : `<p class="meta">${L("Aviat et farem arribar l'enllaç per pagar amb targeta. Si vols, ja pots pagar per transferència:", "Pronto te haremos llegar el enlace para pagar con tarjeta. Si quieres, ya puedes pagar por transferencia:")}</p>`}
+          <a class="boto ample" href="${esc(p.enllac)}" target="_blank" rel="noopener">💳 ${L("Pagar amb targeta o Bizum", "Pagar con tarjeta o Bizum")}</a>
+          <button class="boto sec ample" type="button" id="plTargOk" style="margin-top:8px">✅ ${L("Ja he pagat des de l'enllaç", "Ya he pagado desde el enlace")}</button></div>`
+        : `<p class="meta">${L("Aviat et farem arribar l'enllaç per pagar amb targeta o Bizum. Si vols, ja pots pagar per transferència:", "Pronto te haremos llegar el enlace para pagar con tarjeta o Bizum. Si quieres, ya puedes pagar por transferencia:")}</p>`}
       ${b.iban ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>🏦 ${L("Per transferència", "Por transferencia")}</b>
           ${b.titular ? linia(L("Titular", "Titular"), b.titular) : ""}${linia("IBAN", ibanBonic(b.iban), b.iban)}
           ${linia(L("Import", "Importe"), preuTxt(p.import))}${linia(L("Concepte", "Concepto"), concepte, concepte)}
           <div class="camp" style="margin-top:10px"><label for="plComp">${L("Puja el comprovant (PDF o foto)", "Sube el justificante (PDF o foto)")}</label><input id="plComp" type="file" accept="application/pdf,image/*"></div>
           <button class="boto ample" type="button" id="plTransfOk">✅ ${L("Ja he fet la transferència", "Ya he hecho la transferencia")}</button></div>` : ""}
-      ${b.bizum ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>📱 ${L("Per Bizum", "Por Bizum")}</b>
+      ${b.bizum ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>📱 ${p.enllac ? L("Si des de l'enllaç no pots pagar", "Si desde el enlace no puedes pagar") : L("Per Bizum", "Por Bizum")}</b>
+          ${p.enllac ? `<p class="meta" style="margin:4px 0 0">${L("Fes un Bizum a aquest número:", "Haz un Bizum a este número:")}</p>` : ""}
           ${linia(L("Número", "Número"), String(b.bizum).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3"), b.bizum)}
           ${linia(L("Import", "Importe"), preuTxt(p.import))}${linia(L("Concepte", "Concepto"), concepte, concepte)}
           <div class="camp" style="margin-top:10px"><label for="plBizComp">${L("Captura del Bizum (opcional)", "Captura del Bizum (opcional)")}</label><input id="plBizComp" type="file" accept="application/pdf,image/*"></div>
@@ -245,7 +246,7 @@
       const fet = async (metode, comprovant) => {
         const { error } = await sb.rpc("ag_pla_pagat", { p_id: p.id, p_metode: metode, p_comprovant: comprovant || null });
         if(error){ m.querySelector("#plErr").textContent = errMsg(error); return false; }
-        avisaNuria(`Pla pagat: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email, "Com": metode === "targeta" ? "Targeta" : metode === "bizum" ? "Bizum" : "Transferència",
+        avisaNuria(`Pla pagat: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email, "Com": metode === "targeta" ? "Des de l'enllaç (targeta o Bizum)" : metode === "bizum" ? "Bizum al teu número" : "Transferència",
           "Import": preuTxt(p.import), "Comprovant": comprovant ? "Sí, el tens a la seva fitxa" : "—", "Què has de fer": "Comprova el cobrament i prem «Activar el pla»" });
         tancarModal();
         avis(L("Gràcies! Activarem el pla en breu.", "¡Gracias! Activaremos el plan en breve."));
@@ -289,7 +290,7 @@
     const { data } = await sb.rpc("ag_admin_peticions");
     const ll = data || [];
     if(!ll.length) return;
-    const estat = p => p.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")} (${p.metode === "targeta" ? L("targeta", "tarjeta") : p.metode === "bizum" ? "Bizum" : L("transferència", "transferencia")})</span>`
+    const estat = p => p.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")} (${p.metode === "targeta" ? L("enllaç", "enlace") : p.metode === "bizum" ? "Bizum" : L("transferència", "transferencia")})</span>`
       : p.estat === "enllac" ? `<span class="xip blau">💳 ${L("Enllaç enviat, pendent de pagar", "Enlace enviado, pendiente de pago")}</span>`
       : `<span class="xip coral">🔗 ${L("Falta l'enllaç de pagament", "Falta el enlace de pago")}</span>`;
     $("anualLlista").insertAdjacentHTML("afterbegin", `<div class="targeta" id="peticionsPla"><h2>💳 ${L("Volen contractar", "Quieren contratar")}</h2>
