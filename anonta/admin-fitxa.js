@@ -1,6 +1,7 @@
-// Anonta · Administradora: a cada agència de la pestanya «Agències», botó «💳 Pagaments i dades».
-// Hi veu les dades de contacte i de facturació, marca quines apps té gratis, i hi apunta els pagaments
-// (data, concepte, import, com ha pagat i justificant). L'agència els veu al seu «Historial de pagaments».
+// Anonta · Administradora: fitxa de cada agència, dins la seva fila de la pestanya «Agències» (quan l'obres).
+// Hi veu les dades de contacte i de facturació, marca quines apps té gratis, hi apunta els pagaments
+// (data, concepte, import, com ha pagat i justificant; l'agència els veu al seu «Historial de pagaments»)
+// i hi pot desactivar el compte: 30 dies només mirar i, després, tancat (les dades es conserven).
 (function(){
   if(DEMO) return;
   const NOMS = () => ({ anonta: "🧳 Anonta", formularis: "📝 " + L("Formulari", "Formulario"), itineraris: "🗺️ " + L("Itineraris", "Itinerarios") });
@@ -9,15 +10,18 @@
   const metodeTxt = m => (METODES().find(x => x[0] === m) || [, m || ""])[1];
   const descItems = items => (items || []).map(x => `${NOMS()[x.app]}${x.app === "formularis" ? "" : " · " + (x.pla === "premium" ? L("Prèmium", "Prémium") : L("Bàsic", "Básico"))}`).join(", ");
 
-  // Afegeix el botó a cada fitxa d'agència (la llista es torna a pintar sovint)
+  // Afegeix la fitxa al final de cada fila d'agència i la carrega quan s'obre (la llista es torna a pintar sovint)
   function posaBotons(){
     if(!A.superadmin) return;
     document.querySelectorAll("details.agFila:not([data-fitxa])").forEach(d => {
       d.dataset.fitxa = "1";
       const cos = d.querySelector(":scope > div");
       if(!cos) return;
-      cos.insertAdjacentHTML("afterbegin", `<div style="margin:0 0 10px"><button class="boto sec petit" type="button" data-fitxa-ag="${esc(d.dataset.agid)}">💳 ${L("Pagaments i dades", "Pagos y datos")}</button></div>`);
-      cos.querySelector("[data-fitxa-ag]").onclick = () => obrir(d.dataset.agid);
+      cos.insertAdjacentHTML("beforeend", `<div class="fitxaAg" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--linia)"><p class="meta">${L("Carregant…", "Cargando…")}</p></div>`);
+      const el = cos.querySelector(".fitxaAg");
+      const carrega = () => { if(!el.dataset.carregat){ el.dataset.carregat = "1"; obrir(d.dataset.agid, el); } };
+      if(d.open) carrega();
+      d.addEventListener("toggle", () => { if(d.open) carrega(); });
     });
   }
   new MutationObserver(posaBotons).observe(document.body, { childList: true, subtree: true });
@@ -29,9 +33,10 @@
     if(w) w.location = s.signedUrl; else location.href = s.signedUrl;
   }
 
-  async function obrir(ag){
+  async function obrir(ag, el){
     const { data: F, error } = await sb.rpc("ag_admin_fitxa", { p_ag: ag });
-    if(error || !F) return avis(error ? errMsg(error) : L("No s'ha trobat l'agència.", "No se ha encontrado la agencia."), true);
+    if(error || !F){ el.innerHTML = `<p class="error">${esc(error ? errMsg(error) : L("No s'ha trobat l'agència.", "No se ha encontrado la agencia."))}</p>`; return; }
+    const torna = () => obrir(ag, el);
     const iva = F.tarifa === "agent" ? " + IVA" : L(" IVA inclòs", " IVA incluido");
     const dada = (k, v) => `<div><dt>${k}</dt><dd>${esc(v || "—")}</dd></div>`;
     const llista = [
@@ -39,8 +44,8 @@
       ...(F.peticions || []).map(p => ({ manual: false, id: p.id, data: String(p.data).slice(0, 10), txt: descItems(p.items) + " · " + (p.periode === "anual" ? L("anual", "anual") : L("mensual", "mensual")), imp: p.import, metode: p.metode, comp: p.comprovant, estat: p.estat }))
     ].sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const avui = new Date().toISOString().slice(0, 10);
-    modal(`<h2>💳 ${esc(F.nom)}</h2>
-      <h3 style="margin:6px 0">${L("Contacte i facturació", "Contacto y facturación")}</h3>
+    el.innerHTML = `
+      <h3 style="margin:0 0 6px">📇 ${L("Contacte i facturació", "Contacto y facturación")}</h3>
       <dl class="kv">${dada(L("Correu d'avisos", "Correo de avisos"), F.email_avis)}${dada("WhatsApp", F.whatsapp)}${dada(L("Raó social", "Razón social"), F.fact_rao)}${dada("NIF / CIF", F.fact_nif)}${dada(L("Adreça fiscal", "Dirección fiscal"), F.fact_adreca)}</dl>
       <p class="meta" style="margin:4px 0 12px">${L("Aquestes dades les omple l'agència a «El meu compte».", "Estos datos los rellena la agencia en «Mi cuenta».")}</p>
 
@@ -62,23 +67,46 @@
             ${x.manual ? `<button class="mini perill" type="button" data-esb="${x.id}">${L("Esborrar", "Borrar")}</button>` : ""}</div>
         </div>`).join("") : `<p class="meta">${L("Encara no hi ha cap pagament.", "Todavía no hay ningún pago.")}</p>`}
 
-      <form id="fPag" class="targeta" style="margin:12px 0 0;padding:12px 14px">
+      <form data-fpag class="targeta" style="margin:12px 0 0;padding:12px 14px">
         <b>➕ ${L("Apuntar un pagament", "Apuntar un pago")}</b>
         <div class="graella" style="margin-top:8px">
-          <div class="camp"><label for="pgData">${L("Data", "Fecha")}</label><input id="pgData" type="date" value="${avui}" required></div>
-          <div class="camp"><label for="pgImp">${L("Import", "Importe")} (€${iva})</label><input id="pgImp" type="number" step="0.01" min="0" required></div>
+          <div class="camp"><label>${L("Data", "Fecha")}</label><input data-pgdata type="date" value="${avui}" required></div>
+          <div class="camp"><label>${L("Import", "Importe")} (€${iva})</label><input data-pgimp type="number" step="0.01" min="0" required></div>
         </div>
-        <div class="camp"><label for="pgConc">${L("Concepte", "Concepto")}</label><input id="pgConc" maxlength="200" required placeholder="${L("Ex.: Anonta Prèmium, gener 2027", "Ej.: Anonta Prémium, enero 2027")}"></div>
-        <div class="camp"><label for="pgMet">${L("Com ha pagat", "Cómo ha pagado")}</label><select id="pgMet">${METODES().map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
-        <div class="camp"><label for="pgComp">${L("Justificant (opcional)", "Justificante (opcional)")}</label><input id="pgComp" type="file" accept="application/pdf,image/*"></div>
-        <div class="camp"><label for="pgNota">${L("Nota (opcional)", "Nota (opcional)")}</label><input id="pgNota" maxlength="500"></div>
+        <div class="camp"><label>${L("Concepte", "Concepto")}</label><input data-pgconc maxlength="200" required placeholder="${L("Ex.: Anonta Prèmium, gener 2027", "Ej.: Anonta Prémium, enero 2027")}"></div>
+        <div class="camp"><label>${L("Com ha pagat", "Cómo ha pagado")}</label><select data-pgmet>${METODES().map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
+        <div class="camp"><label>${L("Justificant (opcional)", "Justificante (opcional)")}</label><input data-pgcomp type="file" accept="application/pdf,image/*"></div>
+        <div class="camp"><label>${L("Nota (opcional)", "Nota (opcional)")}</label><input data-pgnota maxlength="500"></div>
         <p class="meta" style="margin:-4px 0 10px">${L("L'agència el veurà al seu «Historial de pagaments» (la nota no).", "La agencia lo verá en su «Historial de pagos» (la nota no).")}</p>
-        <div class="fila"><button class="boto" type="submit">${L("Desar el pagament", "Guardar el pago")}</button><button class="boto sec" type="button" data-tanca>${L("Tanca", "Cerrar")}</button></div>
-        <div class="error" id="pgErr"></div>
-      </form>`, m => {
+        <div class="fila"><button class="boto" type="submit">${L("Desar el pagament", "Guardar el pago")}</button></div>
+        <div class="error" data-pgerr></div>
+      </form>
+      ${ag === "rimu" ? "" : `<h3 style="margin:18px 0 6px">⏸️ ${L("Desactivar el compte", "Desactivar la cuenta")}</h3>
+      ${F.desactivada_fins
+        ? `<p style="margin:0 0 8px"><span class="xip coral">⏸️ ${L("Desactivada", "Desactivada")}</span> ${L(`Pot entrar a mirar fins al <b>${dataCurta(F.desactivada_fins)}</b>; després es tanca sola.`, `Puede entrar a mirar hasta el <b>${dataCurta(F.desactivada_fins)}</b>; después se cierra sola.`)}</p>
+           <button class="boto sec petit" type="button" data-react>▶️ ${L("Reactivar el compte", "Reactivar la cuenta")}</button>`
+        : `<p class="meta" style="margin:0 0 8px">${L("Durant 30 dies podrà entrar a mirar i descarregar-ho tot, però no crear res nou; els seus clients continuen veient els viatges. Rep un avís ara i un altre 5 dies abans. Passats els 30 dies ja no hi entra (les dades es conserven i la pots tornar a activar).",
+            "Durante 30 días podrá entrar a mirar y descargarlo todo, pero no crear nada nuevo; sus clientes siguen viendo los viajes. Recibe un aviso ahora y otro 5 días antes. Pasados los 30 días ya no entra (los datos se conservan y la puedes volver a activar).")}</p>
+           <button class="boto sec petit" type="button" data-desact style="color:var(--coral, #c0392b)">⏸️ ${L("Desactivar el compte", "Desactivar la cuenta")}</button>`}`}`;
+    {
+      const m = el;
       m.querySelectorAll("[data-vcomp]").forEach(b => b.onclick = () => veureComp(b.dataset.vcomp));
-      m.querySelectorAll("[data-conf]").forEach(b => b.onclick = async () => { tancarModal(); if(window.AN_FACTURA) await AN_FACTURA.confirmar(b.dataset.conf, ag, F.nom, () => obrir(ag)); });
-      m.querySelectorAll("[data-fact]").forEach(b => b.onclick = () => { tancarModal(); window.AN_FACTURA && AN_FACTURA.pujar(b.dataset.fact, ag, () => obrir(ag)); });
+      m.querySelectorAll("[data-conf]").forEach(b => b.onclick = async () => { if(window.AN_FACTURA && await AN_FACTURA.confirmar(b.dataset.conf, ag, F.nom, torna)) torna(); });
+      m.querySelectorAll("[data-fact]").forEach(b => b.onclick = () => { window.AN_FACTURA && AN_FACTURA.pujar(b.dataset.fact, ag, torna); });
+      const bd = m.querySelector("[data-desact]");
+      if(bd) bd.onclick = async () => {
+        if(!confirm(L(`Desactivar «${F.nom}»?\n\nDurant 30 dies podrà mirar però no crear res nou, i després es tancarà. Li arribarà un avís.`, `¿Desactivar «${F.nom}»?\n\nDurante 30 días podrá mirar pero no crear nada nuevo, y después se cerrará. Le llegará un aviso.`))) return;
+        const { data: fins, error } = await sb.rpc("ag_admin_desactivar", { p_ag: ag });
+        if(error) return avis(errMsg(error), true);
+        avis(L(`Desactivada fins al ${dataCurta(fins)} ✓`, `Desactivada hasta el ${dataCurta(fins)} ✓`)); vistaAgencies();
+      };
+      const br = m.querySelector("[data-react]");
+      if(br) br.onclick = async () => {
+        if(!confirm(L(`Reactivar «${F.nom}»? Podrà tornar a crear coses.`, `¿Reactivar «${F.nom}»? Podrá volver a crear cosas.`))) return;
+        const { error } = await sb.rpc("ag_admin_reactivar", { p_ag: ag });
+        if(error) return avis(errMsg(error), true);
+        avis(L("Compte reactivat ✓", "Cuenta reactivada ✓")); vistaAgencies();
+      };
       m.querySelectorAll("[data-grat]").forEach(c => c.onchange = async () => {
         const apps = [...m.querySelectorAll("[data-grat]:checked")].map(x => x.dataset.grat);
         const { error } = await sb.rpc("ag_admin_gratuites", { p_ag: ag, p_apps: apps });
@@ -89,28 +117,28 @@
         if(!confirm(L("Esborrar aquest pagament?", "¿Borrar este pago?"))) return;
         const { error } = await sb.rpc("ag_admin_esborrar_pagament", { p_id: b.dataset.esb });
         if(error) return avis(errMsg(error), true);
-        tancarModal(); obrir(ag);
+        torna();
       });
-      m.querySelector("#fPag").onsubmit = async e => {
+      m.querySelector("[data-fpag]").onsubmit = async e => {
         e.preventDefault();
-        const err = m.querySelector("#pgErr"), boto = e.target.querySelector("button[type=submit]");
-        const imp = parseFloat(m.querySelector("#pgImp").value);
+        const err = m.querySelector("[data-pgerr]"), boto = e.target.querySelector("button[type=submit]");
+        const imp = parseFloat(m.querySelector("[data-pgimp]").value);
         if(!(imp >= 0)){ err.textContent = L("Posa l'import.", "Pon el importe."); return; }
         boto.disabled = true; err.textContent = "";
         let ruta = null;
-        const fitxer = m.querySelector("#pgComp").files[0];
+        const fitxer = m.querySelector("[data-pgcomp]").files[0];
         if(fitxer){
           if(fitxer.size > 10 * 1024 * 1024){ boto.disabled = false; err.textContent = L("El fitxer és massa gran (màxim 10 MB).", "El archivo es demasiado grande (máximo 10 MB)."); return; }
           ruta = `${ag}/admin-${Date.now()}-${AN.nomFitxerSegur ? AN.nomFitxerSegur(fitxer.name) : "justificant"}`;
           const { error: eu } = await sb.storage.from("comprovants").upload(ruta, fitxer, { contentType: fitxer.type || "application/octet-stream" });
           if(eu){ boto.disabled = false; err.textContent = errMsg(eu); return; }
         }
-        const { error } = await sb.rpc("ag_admin_afegir_pagament", { p_ag: ag, p_data: m.querySelector("#pgData").value, p_concepte: m.querySelector("#pgConc").value.trim(),
-          p_import: Math.round(imp * 100) / 100, p_metode: m.querySelector("#pgMet").value, p_comprovant: ruta, p_nota: m.querySelector("#pgNota").value.trim() });
+        const { error } = await sb.rpc("ag_admin_afegir_pagament", { p_ag: ag, p_data: m.querySelector("[data-pgdata]").value, p_concepte: m.querySelector("[data-pgconc]").value.trim(),
+          p_import: Math.round(imp * 100) / 100, p_metode: m.querySelector("[data-pgmet]").value, p_comprovant: ruta, p_nota: m.querySelector("[data-pgnota]").value.trim() });
         if(error){ boto.disabled = false; err.textContent = errMsg(error); return; }
         avis(L("Pagament apuntat ✓", "Pago apuntado ✓"));
-        tancarModal(); obrir(ag);
+        torna();
       };
-    });
+    }
   }
 })();
