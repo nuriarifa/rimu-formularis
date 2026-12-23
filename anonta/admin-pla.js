@@ -39,6 +39,38 @@
   const appsEnProva = () => ["anonta", "formularis", "itineraris"].filter(enProva);
   const descItems = items => items.map(x => `${NOMS()[x.app]}${x.app === "formularis" ? "" : " · " + (x.pla === "premium" ? L("Prèmium", "Prémium") : L("Bàsic", "Básico"))}`).join("<br>");
 
+  // ---------- Què inclou cada pla (taula comparativa) ----------
+  const LIMIT_BASIC = 10;
+  function taulaPlans(apps, oberta){
+    const si = "✓", no = `<span style="opacity:.45">—</span>`;
+    const files = {
+      anonta: [
+        [L("Viatges actius alhora", "Viajes activos a la vez"), L(`Fins a ${LIMIT_BASIC}`, `Hasta ${LIMIT_BASIC}`), L("Il·limitats", "Ilimitados")],
+        [L("App per als clients: itinerari, serveis, documents i «Avui»", "App para los clientes: itinerario, servicios, documentos y «Hoy»"), si, si],
+        [L("Xat amb els clients i notificacions al mòbil", "Chat con los clientes y notificaciones en el móvil"), si, si],
+        [L("Duplicar viatges", "Duplicar viajes"), si, si],
+        [L("El teu logo i els teus colors a l'app", "Tu logo y tus colores en la app"), L("Marca Anonta", "Marca Anonta"), si],
+        [L("IA: omplir els serveis des del PDF i fer l'itinerari", "IA: rellenar los servicios desde el PDF y hacer el itinerario"), no, si],
+        [L("Cobraments a l'app (transferència, Bizum, targeta)", "Cobros en la app (transferencia, Bizum, tarjeta)"), no, si]
+      ],
+      itineraris: [
+        [L("Itineraris il·limitats, opcionals, total i preu per persona", "Itinerarios ilimitados, opcionales, total y precio por persona"), si, si],
+        [L("PDF i passar-los a viatge d'Anonta", "PDF y pasarlos a viaje de Anonta"), si, si],
+        [L("Redactar amb IA", "Redactar con IA"), no, si],
+        [L("Alternatives perquè el client triï", "Alternativas para que el cliente elija"), no, si]
+      ]
+    };
+    const ll = (apps || ["anonta", "itineraris"]).filter(k => files[k]);
+    if(!ll.length) return "";
+    const th = `style="text-align:center;padding:6px 4px;font-size:.85em"`, td = `style="padding:6px 4px;border-top:1px solid var(--linia)"`, tc = `style="padding:6px 4px;border-top:1px solid var(--linia);text-align:center;white-space:nowrap"`;
+    return `<details class="targeta" style="margin:10px 0;padding:10px 14px"${oberta ? " open" : ""}><summary style="cursor:pointer;font-weight:600">📋 ${L("Què inclou cada pla?", "¿Qué incluye cada plan?")}</summary>
+      ${ll.map(k => `<div style="margin-top:10px"><b>${NOMS()[k]}</b><table style="width:100%;border-collapse:collapse;margin-top:4px;font-size:.92em">
+        <tr><th></th><th ${th}>${L("Bàsic", "Básico")}</th><th ${th}>⭐ ${L("Prèmium", "Prémium")}</th></tr>
+        ${files[k].map(([t, b, p]) => `<tr><td ${td}>${t}</td><td ${tc}>${b}</td><td ${tc}>${p}</td></tr>`).join("")}</table></div>`).join("")}
+      ${(apps || []).includes("formularis") ? `<p class="meta" style="margin:8px 0 0">${NOMS().formularis}: ${L("una sola tarifa, amb formularis il·limitats.", "una sola tarifa, con formularios ilimitados.")}</p>` : ""}
+    </details>`;
+  }
+
   async function carrega(){
     const { data } = await sb.rpc("ag_pla_estat");
     ESTAT = data || {};
@@ -78,7 +110,7 @@
   }
 
   // per a «El meu compte» (admin-compte.js)
-  window.PLA_ANONTA = { bloc: blocEstat, lliga, carrega, preuTxt, triar: (apps, o) => triar(apps, o), obert: () => { const p = ESTAT && ESTAT.peticio; return !!(p && ["demanat", "enllac", "pagat"].includes(p.estat)); } };
+  window.PLA_ANONTA = { bloc: blocEstat, lliga, carrega, preuTxt, taula: taulaPlans, LIMIT_BASIC, triar: (apps, o) => triar(apps, o), obert: () => { const p = ESTAT && ESTAT.peticio; return !!(p && ["demanat", "enllac", "pagat"].includes(p.estat)); } };
 
   const prova0 = comprovarProva;
   comprovarProva = async function(){
@@ -119,19 +151,21 @@
     const blocs = apps.map(app => {
       const d = ant[app];
       if(app === "anonta") return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().anonta}</b>
-        ${opc(app, "basic", L("Bàsic", "Básico"), L("Viatges il·limitats i l'app per als clients, amb la marca Anonta.", "Viajes ilimitados y la app para los clientes, con la marca Anonta."), preuApp("anonta", "basic"), d === "basic")}
-        ${opc(app, "premium", L("Prèmium", "Prémium"), L("A més: el teu logo i colors, la IA que omple els serveis des del PDF i els cobraments des de l'app.", "Además: tu logo y colores, la IA que rellena los servicios desde el PDF y los cobros desde la app."), preuApp("anonta", "premium"), d === "premium" || !d)}
+        ${opc(app, "basic", L("Bàsic", "Básico"), L(`Fins a ${LIMIT_BASIC} viatges actius alhora i l'app per als clients, amb la marca Anonta.`, `Hasta ${LIMIT_BASIC} viajes activos a la vez y la app para los clientes, con la marca Anonta.`), preuApp("anonta", "basic"), d === "basic")}
+        ${opc(app, "premium", L("Prèmium", "Prémium"), L("Viatges il·limitats, el teu logo i colors, la IA que omple els serveis des del PDF i els cobraments des de l'app.", "Viajes ilimitados, tu logo y colores, la IA que rellena los servicios desde el PDF y los cobros desde la app."), preuApp("anonta", "premium"), d === "premium" || !d)}
         ${opc(app, "", L("No el vull", "No lo quiero"), "", null, d === "")}</div>`;
       if(app === "formularis") return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().formularis}</b>
         ${opc(app, "activa", L("El vull", "Lo quiero"), "", preuApp("formularis"), d === "activa" || !d)}
         ${opc(app, "", L("No el vull", "No lo quiero"), "", null, d === "")}</div>`;
       return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().itineraris}</b>
-        ${opc(app, "basic", L("Bàsic", "Básico"), "", preuApp("itineraris", "basic"), d === "basic")}
-        ${opc(app, "premium", L("Prèmium", "Prémium"), L("Amb intel·ligència artificial.", "Con inteligencia artificial."), preuApp("itineraris", "premium"), d === "premium" || !d)}
+        ${opc(app, "basic", L("Bàsic", "Básico"), L("Itineraris il·limitats, opcionals i PDF.", "Itinerarios ilimitados, opcionales y PDF."), preuApp("itineraris", "basic"), d === "basic")}
+        ${opc(app, "premium", L("Prèmium", "Prémium"), L("A més, redactar amb IA i alternatives perquè el client triï.", "Además, redactar con IA y alternativas para que el cliente elija."), preuApp("itineraris", "premium"), d === "premium" || !d)}
         ${opc(app, "", L("No els vull", "No los quiero"), "", null, d === "")}</div>`;
     }).join("");
-    modal(`<h2>${o.reactivar ? "▶️ " + L("Reactivar el meu compte", "Reactivar mi cuenta") : "💳 " + L("Tria el teu pla", "Elige tu plan")}</h2>
-      <p class="meta" style="margin-top:0">${o.reactivar
+    modal(`<h2>${o.millora ? "⭐ " + L("Passar a Prèmium", "Pasar a Prémium") : o.reactivar ? "▶️ " + L("Reactivar el meu compte", "Reactivar mi cuenta") : "💳 " + L("Tria el teu pla", "Elige tu plan")}</h2>
+      <p class="meta" style="margin-top:0">${o.millora
+        ? L("Amb el Prèmium tens viatges il·limitats, el teu logo i colors, la IA i els cobraments des de l'app. Et farem arribar l'enllaç de pagament (o pots pagar per transferència) i, quan l'haguem rebut, el pla canvia.", "Con el Prémium tienes viajes ilimitados, tu logo y colores, la IA y los cobros desde la app. Te haremos llegar el enlace de pago (o puedes pagar por transferencia) y, cuando lo hayamos recibido, el plan cambia.")
+        : o.reactivar
         ? L("Tria el pla que vols. Et farem arribar l'enllaç de pagament (o pots pagar per transferència) i, quan haguem rebut el pagament, el teu compte tornarà a estar actiu.", "Elige el plan que quieres. Te haremos llegar el enlace de pago (o puedes pagar por transferencia) y, cuando hayamos recibido el pago, tu cuenta volverá a estar activa.")
         : L("Tria què vols mantenir quan s'acabi la prova. Després et farem arribar l'enllaç de pagament, o pots pagar per transferència.", "Elige qué quieres mantener cuando termine la prueba. Después te haremos llegar el enlace de pago, o puedes pagar por transferencia.")}</p>
       ${A.tarifa === "agent" ? `<p style="margin:0 0 6px"><span class="xip verd">⭐ ${L("Preu especial per a agents de Rimu Viatges", "Precio especial para agentes de Rimu Viatges")}</span></p>` : ""}
@@ -140,6 +174,7 @@
         ${noTe.map(k => (A.pendents || []).includes(k)
           ? `<div class="meta" style="margin-top:6px">${NOMS()[k]} · ⌛ ${L("sol·licitud enviada", "solicitud enviada")}</div>`
           : `<div class="fila entre" style="margin-top:6px;gap:8px"><span>${NOMS()[k]}</span><button class="boto sec petit" type="button" data-provar="${k}">${L("Provar-la", "Probarla")}</button></div>`).join("")}</div>` : ""}
+      ${taulaPlans(apps)}
       <form id="fPla">${blocs}
         <div class="targeta" style="margin:10px 0;padding:12px 14px"><b>📅 ${L("Com vols pagar?", "¿Cómo quieres pagar?")}</b>
           ${opc("periode", "mensual", L("Cada mes", "Cada mes"), "", null, !p || p.periode !== "anual")}
@@ -154,7 +189,7 @@
         items: apps.map(app => ({ app, pla: (f.querySelector(`input[name="pl_${app}"]:checked`) || {}).value || "" })).filter(x => x.pla),
         periode: (f.querySelector('input[name="pl_periode"]:checked') || {}).value || "mensual" });
       const pinta = () => {
-        const { items, periode } = llegeix(), t = total(items, periode, o.reactivar);
+        const { items, periode } = llegeix(), t = total(items, periode, o.reactivar || o.millora);
         m.querySelector("#plTotal").innerHTML = !items.length ? L("No has triat cap app.", "No has elegido ninguna app.")
           : `<b>${L("Total", "Total")}: ${preuTxt(t.total)}${periode === "anual" ? L(" l'any", " al año") : L(" al mes", " al mes")}</b>${t.pack ? `<br><span class="meta">${L("Inclou el 10 % de descompte per tenir les tres apps.", "Incluye el 10 % de descuento por tener las tres apps.")}</span>` : ""}${periode === "anual" ? `<br><span class="meta">${L(`Equival a ${eur(t.total / 12)} al mes.`, `Equivale a ${eur(t.total / 12)} al mes.`)}</span>` : ""}`;
       };
@@ -163,10 +198,10 @@
         e.preventDefault();
         const { items, periode } = llegeix();
         if(!items.length){ m.querySelector("#plErr").textContent = L("Tria almenys una app.", "Elige al menos una app."); return; }
-        const t = total(items, periode, o.reactivar), boto = f.querySelector("button[type=submit]"); boto.disabled = true;
+        const t = total(items, periode, o.reactivar || o.millora), boto = f.querySelector("button[type=submit]"); boto.disabled = true;
         const { error } = await sb.rpc("ag_demanar_pla", { p_items: items, p_periode: periode, p_import: Math.round(t.total * 100) / 100 });
         if(error){ boto.disabled = false; m.querySelector("#plErr").textContent = errMsg(error); return; }
-        avisaNuria(`${o.reactivar ? "Vol reactivar el compte" : "Pla triat"}: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email,
+        avisaNuria(`${o.millora ? "Vol passar a Prèmium" : o.reactivar ? "Vol reactivar el compte" : "Pla triat"}: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email,
           "Tria": items.map(x => `${x.app}${x.app === "formularis" ? "" : " " + x.pla}`).join(", "), "Pagament": periode, "Import": preuTxt(t.total),
           "Què has de fer": o.reactivar ? "Enganxa l'enllaç de pagament a «Volen contractar» (pestanya Agències). Quan premis «Activar el pla», el compte es reactiva sol." : "Enganxa l'enllaç de pagament a la seva fitxa (pestanya Agències)" });
         tancarModal();
