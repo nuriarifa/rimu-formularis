@@ -40,7 +40,7 @@
     const iva = F.tarifa === "agent" ? " + IVA" : L(" IVA inclòs", " IVA incluido");
     const dada = (k, v) => `<div><dt>${k}</dt><dd>${esc(v || "—")}</dd></div>`;
     const llista = [
-      ...(F.pagaments || []).map(g => ({ manual: true, id: g.id, data: g.data, txt: esc(g.concepte), imp: g.import, metode: g.metode, comp: g.comprovant, nota: g.nota, estat: g.estat, factura: g.factura })),
+      ...(F.pagaments || []).map(g => ({ manual: true, id: g.id, data: g.data, txt: esc(g.concepte), imp: g.import, metode: g.metode, comp: g.comprovant, nota: g.nota, estat: g.estat, factura: g.factura, venc: g.venciment, enllac: g.enllac })),
       ...(F.peticions || []).map(p => ({ manual: false, id: p.id, data: String(p.data).slice(0, 10), txt: descItems(p.items) + " · " + (p.periode === "anual" ? L("anual", "anual") : L("mensual", "mensual")), imp: p.import, metode: p.metode, comp: p.comprovant, estat: p.estat }))
     ].sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const avui = new Date().toISOString().slice(0, 10);
@@ -60,13 +60,25 @@
               : x.estat === "pendent" ? `<span class="xip blau">⌛ ${L("Pendent de pagar", "Pendiente de pago")}</span>`
               : x.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")}</span>`
               : `<span class="xip verd">✓ ${L("Cobrat", "Cobrado")}</span>`}</div>
-          <div class="meta">${x.txt}${x.metode ? " · " + metodeTxt(x.metode) : ""}${x.nota ? `<br>${esc(x.nota)}` : ""}</div>
+          <div class="meta">${x.txt}${x.metode ? " · " + metodeTxt(x.metode) : ""}${x.venc && x.estat === "pendent" ? ` · ${L("abans del", "antes del")} ${dataCurta(x.venc)}` : ""}${x.enllac && x.estat === "pendent" ? ` · 💳 ${L("amb enllaç de pagament", "con enlace de pago")}` : ""}${x.nota ? `<br>${esc(x.nota)}` : ""}</div>
           <div class="fila" style="gap:6px;margin-top:4px">${x.comp ? `<button class="mini" type="button" data-vcomp="${esc(x.comp)}">📄 ${L("Justificant", "Justificante")}</button>` : ""}
             ${x.manual && x.estat !== "confirmat" ? `<button class="mini" type="button" data-conf="${x.id}">✓ ${L("Confirmar el cobrament", "Confirmar el cobro")}</button>` : ""}
             ${x.manual && x.estat === "confirmat" ? (x.factura ? `<button class="mini" type="button" data-vcomp="${esc(x.factura)}">🧾 ${L("Factura", "Factura")}</button>` : "") + `<button class="mini" type="button" data-fact="${x.id}">🧾 ${x.factura ? L("Canviar la factura", "Cambiar la factura") : L("Penjar la factura", "Subir la factura")}</button>` : ""}
             ${x.manual ? `<button class="mini perill" type="button" data-esb="${x.id}">${L("Esborrar", "Borrar")}</button>` : ""}</div>
         </div>`).join("") : `<p class="meta">${L("Encara no hi ha cap pagament.", "Todavía no hay ningún pago.")}</p>`}
 
+      <form data-fcrear class="targeta" style="margin:12px 0 0;padding:12px 14px">
+        <b>💳 ${L("Crear un pagament perquè el pagui", "Crear un pago para que lo pague")}</b>
+        <p class="meta" style="margin:4px 0 8px">${L("L'agència el veurà a «El meu compte» i el podrà pagar des de l'enllaç (targeta o Bizum), per transferència o, si l'enllaç no li va bé, per Bizum al teu número. Després t'avisa que ja ho ha fet.", "La agencia lo verá en «Mi cuenta» y podrá pagarlo desde el enlace (tarjeta o Bizum), por transferencia o, si el enlace no le va bien, por Bizum a tu número. Después te avisa de que ya lo ha hecho.")}</p>
+        <div class="camp"><label>${L("Concepte", "Concepto")}</label><input data-crconc maxlength="200" required placeholder="${L("Ex.: Quota de gener · Anonta Prèmium", "Ej.: Cuota de enero · Anonta Prémium")}"></div>
+        <div class="graella">
+          <div class="camp"><label>${L("Import", "Importe")} (€${iva})</label><input data-crimp type="number" step="0.01" min="0.01" required></div>
+          <div class="camp"><label>${L("Data límit", "Fecha límite")}</label><input data-crvenc type="date"></div>
+        </div>
+        <div class="camp"><label>${L("Enllaç per pagar amb targeta o Bizum (opcional)", "Enlace para pagar con tarjeta o Bizum (opcional)")}</label><input data-crenl type="url" placeholder="https://…"></div>
+        <div class="fila"><button class="boto" type="submit">${L("Crear el pagament", "Crear el pago")}</button></div>
+        <div class="error" data-crerr></div>
+      </form>
       <form data-fpag class="targeta" style="margin:12px 0 0;padding:12px 14px">
         <b>➕ ${L("Apuntar un pagament", "Apuntar un pago")}</b>
         <div class="graella" style="margin-top:8px">
@@ -121,6 +133,19 @@
         if(error) return avis(errMsg(error), true);
         torna();
       });
+      m.querySelector("[data-fcrear]").onsubmit = async e => {
+        e.preventDefault();
+        const err = m.querySelector("[data-crerr]"), boto = e.target.querySelector("button[type=submit]");
+        const imp = parseFloat(m.querySelector("[data-crimp]").value), enl = m.querySelector("[data-crenl]").value.trim();
+        if(!(imp > 0)){ err.textContent = L("Posa l'import.", "Pon el importe."); return; }
+        if(enl && !/^https?:\/\//i.test(enl)){ err.textContent = L("L'enllaç ha de començar per https://", "El enlace debe empezar por https://"); return; }
+        boto.disabled = true; err.textContent = "";
+        const { error } = await sb.rpc("ag_admin_crear_pagament", { p_ag: ag, p_concepte: m.querySelector("[data-crconc]").value.trim(),
+          p_import: Math.round(imp * 100) / 100, p_venciment: m.querySelector("[data-crvenc]").value || null, p_enllac: enl || null });
+        if(error){ boto.disabled = false; err.textContent = errMsg(error); return; }
+        avis(L("Pagament creat ✓ Ja el veu a «El meu compte».", "Pago creado ✓ Ya lo ve en «Mi cuenta»."));
+        torna();
+      };
       m.querySelector("[data-fpag]").onsubmit = async e => {
         e.preventDefault();
         const err = m.querySelector("[data-pgerr]"), boto = e.target.querySelector("button[type=submit]");
