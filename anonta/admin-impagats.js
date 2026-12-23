@@ -14,7 +14,7 @@
     let p = null;
     try{ const { data } = await sb.rpc("ag_pagament_urgent"); p = data; }catch(e){}
     if(!p) return;
-    const imp = eur(p.import) + (A.tarifa === "agent" ? " + IVA" : "");
+    const imp = L("Import a pagar", "Importe a pagar") + ": " + eur(p.import);   // ja és el total, amb IVA
     const d = document.createElement("div");
     d.id = "bandaPagament"; d.className = "avis";
     d.style.cssText = "margin-bottom:14px;border-left:4px solid " + (p.vencut ? "#C0392B;background:#FDF0EF" : "var(--accent, var(--blau))");

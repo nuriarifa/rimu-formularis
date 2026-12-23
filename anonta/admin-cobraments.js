@@ -8,7 +8,7 @@
   const NOMS = () => ({ anonta: "Anonta", formularis: L("Formulari", "Formulario"), itineraris: L("Itineraris", "Itinerarios") });
   const NOMS_ES = { anonta: "Anonta", formularis: "Formulario de viajeros", itineraris: "Itinerarios" };
   const eur = n => { const v = Math.round(n * 100) / 100; return v.toLocaleString(LANG === "es" ? "es-ES" : "ca-ES", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) + " €"; };
-  const ivaDe = t => t === "agent" ? " + IVA" : L(" IVA inclòs", " IVA incluido");
+  // Els pagaments que crea l'administradora porten l'import total a pagar (ja amb IVA)
   const metodeTxt = m => ({ targeta: L("targeta", "tarjeta"), transferencia: L("transferència", "transferencia"), bizum: "Bizum", efectiu: L("efectiu", "efectivo") }[m] || m || "");
 
   // Dies des que es va enviar l'enllaç; a partir de DIES_AVIS surt en vermell
@@ -81,7 +81,7 @@
       ${toca.length ? `<h3 style="margin:4px 0 6px">${L("Toca cobrar", "Toca cobrar")}</h3>
         <p class="meta" style="margin:0 0 6px">${L("Renoven d'aquí a 10 dies o ja han vençut. Enganxa l'enllaç de pagament i prem «Enviar»: a l'agència li arriba un avís.", "Se renuevan en 10 días o ya han vencido. Pega el enlace de pago y pulsa «Enviar»: a la agencia le llega un aviso.")}</p>
         ${toca.map((g, i) => {
-          const imp = Math.round(g.apps.reduce((s, x) => s + preu(x), 0) * 100) / 100;
+          const imp = Math.round(g.apps.reduce((s, x) => s + preu(x), 0) * (g.tarifa === "agent" ? 1.21 : 1) * 100) / 100;
           const conc = `${g.apps.map(nomPla).join(" + ")} · ${g.periode === "anual" ? "anual " + new Date(g.renova + "T12:00:00").getFullYear() : mes(g.renova)}`;
           const vencut = g.renova < avui;
           return `<div class="doc" style="display:block;padding:10px 0" data-toca="${i}">
@@ -89,7 +89,7 @@
             <div class="meta">${g.apps.map(x => NOMS()[x.app]).join(", ")} · ${g.periode === "anual" ? L("anual", "anual") : L("mensual", "mensual")}</div>
             <div class="graella" style="margin-top:6px">
               <div class="camp" style="margin:0"><label>${L("Concepte", "Concepto")}</label><input data-conc value="${esc(conc)}" maxlength="200"></div>
-              <div class="camp" style="margin:0"><label>${L("Import", "Importe")} (€${ivaDe(g.tarifa)})</label><input data-imp type="number" step="0.01" min="0" value="${imp}"></div>
+              <div class="camp" style="margin:0"><label>${L("Import a pagar (€, amb IVA)", "Importe a pagar (€, con IVA)")}</label><input data-imp type="number" step="0.01" min="0" value="${imp}"></div>
             </div>
             <div class="fila" style="margin:6px 0 0"><input data-enl placeholder="${L("Enganxa l'enllaç de pagament (https://…)", "Pega el enlace de pago (https://…)")}" style="flex:1">
               <button class="boto petit" type="button" data-envia>${L("Enviar", "Enviar")}</button></div>
@@ -98,7 +98,7 @@
         ${oberts.map(p => `<div class="doc" style="display:block;padding:10px 0" data-obert="${p.id}">
           <div class="fila entre" style="gap:8px"><b>${esc(p.nom)}</b>
             ${p.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")} (${metodeTxt(p.metode)})</span>` : `<span class="xip blau">⌛ ${L("Pendent de pagar", "Pendiente de pago")}</span>`}</div>
-          <div class="meta">${esc(p.concepte)} · ${eur(p.import)}${ivaDe(p.tarifa)}</div>
+          <div class="meta">${esc(p.concepte)} · ${eur(p.import)}</div>
           ${p.estat === "pendent" ? (() => { const d = diesDes(p.created_at); return `<div style="margin-top:4px"><span class="xip ${d >= DIES_AVIS ? "coral" : "blau"}">📨 ${d <= 0 ? L("Enviat avui", "Enviado hoy") : d === 1 ? L("Enviat ahir", "Enviado ayer") : L(`Enviat fa ${d} dies`, `Enviado hace ${d} días`)}${d >= DIES_AVIS ? " · " + L("encara no ha pagat", "todavía no ha pagado") : ""}</span></div>`; })() : ""}
           <div class="fila" style="gap:6px;margin-top:6px">
             ${p.comprovant ? `<button class="boto sec petit" type="button" data-vcomp="${esc(p.comprovant)}">📄 ${L("Justificant", "Justificante")}</button>` : ""}
