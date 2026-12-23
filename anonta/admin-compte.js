@@ -33,7 +33,7 @@
   window.removeEventListener("hashchange", route0);
   route = function(){
     const v = location.hash.replace(/^#/, "").split("/")[0];
-    if(v === "compte"){ marcaNav(); window.scrollTo(0, 0); return vistaCompte(); }
+    if(v === "compte"){ const sub = location.hash.split("/")[1]; if(sub) tabCompte = sub; marcaNav(); window.scrollTo(0, 0); return vistaCompte(); }
     return route0();
   };
   window.addEventListener("hashchange", route);
@@ -234,15 +234,40 @@
       <div class="error" id="cmErrP"></div></form>`;
   }
 
+  // ---- Factures ----
+  let tabCompte = "subs";
+  function blocFactures(){
+    const ll = (D && D.factures) || [];
+    return `<div class="targeta"><h2 style="margin-top:0">🧾 ${L("Les meves factures", "Mis facturas")}</h2>
+      ${ll.length ? ll.map(f => `<div class="doc" style="display:block;padding:10px 0">
+        <div class="fila entre" style="gap:8px"><b>${f.numero ? esc(f.numero) + " · " : ""}${dataCurta(String(f.data).slice(0, 10))}</b>${f.import != null ? `<b>${eur(f.import)}</b>` : ""}</div>
+        ${f.concepte ? `<div class="meta">${esc(f.concepte)}</div>` : ""}
+        <div style="margin-top:6px"><button class="boto sec petit" type="button" data-comp="${esc(f.fitxer)}">⬇️ ${L("Descarregar", "Descargar")}</button></div>
+      </div>`).join("") : `<p class="meta" style="margin:0">${L("Encara no tens cap factura. Quan te'n pugem una, et sortirà aquí i rebràs un avís.", "Todavía no tienes ninguna factura. Cuando te subamos una, te saldrá aquí y recibirás un aviso.")}</p>`}</div>`;
+  }
+
   // ---- Vista ----
   window.vistaCompte = async function(){
     pantalla.innerHTML = `<p class="meta">${L("Carregant…", "Cargando…")}</p>`;
     const [{ data, error }] = await Promise.all([sb.rpc("ag_compte"), window.PLA_ANONTA && !ES_RIMU() ? PLA_ANONTA.carrega().catch(() => {}) : null]);
     if(error || !data){ pantalla.innerHTML = `<div class="targeta"><p>${L("No s'han pogut carregar les dades del compte.", "No se han podido cargar los datos de la cuenta.")}</p></div>`; return; }
     D = data; A.gratuites = data.gratuites || [];
+    if(ES_RIMU()){
+      pantalla.innerHTML = `<h2 style="margin:0 0 14px">⚙️ ${L("El meu compte", "Mi cuenta")}</h2>${blocDades()}${blocMarca()}${blocPass()}`;
+      return lliga();
+    }
+    const nf = (D.factures || []).length;
+    const P = [["subs", "💳 " + L("Subscripció i pagaments", "Suscripción y pagos")], ["factures", "🧾 " + L("Factures", "Facturas") + (nf ? ` (${nf})` : "")], ["dades", "🏢 " + L("Dades", "Datos")]];
     pantalla.innerHTML = `<h2 style="margin:0 0 14px">⚙️ ${L("El meu compte", "Mi cuenta")}</h2>
-      ${ES_RIMU() ? "" : blocPendents() + blocSubscripcio() + blocHistorial()}
-      ${blocDades()}${blocMarca()}${blocPass()}`;
+      <nav class="pestanyes" id="cmPest">${P.map(([k, t]) => `<button type="button" data-cmp="${k}" class="${k === tabCompte ? "actiu" : ""}">${t}</button>`).join("")}</nav>
+      <div data-cmcos="subs"${tabCompte === "subs" ? "" : " hidden"}>${blocPendents() + blocSubscripcio() + blocHistorial()}</div>
+      <div data-cmcos="factures"${tabCompte === "factures" ? "" : " hidden"}>${blocFactures()}</div>
+      <div data-cmcos="dades"${tabCompte === "dades" ? "" : " hidden"}>${blocDades()}${blocMarca()}${blocPass()}</div>`;
+    pantalla.querySelectorAll("[data-cmp]").forEach(b => b.onclick = () => {
+      tabCompte = b.dataset.cmp;
+      pantalla.querySelectorAll("[data-cmp]").forEach(x => x.classList.toggle("actiu", x === b));
+      pantalla.querySelectorAll("[data-cmcos]").forEach(c => c.hidden = c.dataset.cmcos !== tabCompte);
+    });
     lliga();
   };
 
