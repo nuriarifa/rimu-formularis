@@ -59,6 +59,7 @@
     const ref = venc ? new Date(venc + "T12:00:00") : new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1, 12);
     const mesNom = ref.toLocaleDateString(LANG === "es" ? "es-ES" : "ca-ES", { month: "long", year: "numeric" });
     const conc = (anual ? L(`Quota anual ${ref.getFullYear()}`, `Cuota anual ${ref.getFullYear()}`) : L(`Quota de ${mesNom}`, `Cuota de ${mesNom}`)) + " · " + paga.map(k => nomPla(k, ap[k])).join(" + ");
+    if(F.tarifa === "agent") mes *= 1.21;               // import a pagar, amb IVA
     return { conc, imp: Math.round((anual ? mes * (T.mesosAny || 10) : mes) * 100) / 100, venc };
   }
 
@@ -66,7 +67,8 @@
     const { data: F, error } = await sb.rpc("ag_admin_fitxa", { p_ag: ag });
     if(error || !F){ el.innerHTML = `<p class="error">${esc(error ? errMsg(error) : L("No s'ha trobat l'agència.", "No se ha encontrado la agencia."))}</p>`; return; }
     const torna = () => obrir(ag, el);
-    const iva = F.tarifa === "agent" ? " + IVA" : L(" IVA inclòs", " IVA incluido");
+    // Els pagaments porten el total a pagar (ja amb IVA); els plans triats per l'agència d'agents van sense IVA
+    const ivaPla = F.tarifa === "agent" ? " + IVA" : "";
     const dada = (k, v) => `<div><dt>${k}</dt><dd>${esc(v || "—")}</dd></div>`;
     const tab = pestanya[ag] || "dades";
     const avui = new Date().toISOString().slice(0, 10);
@@ -116,12 +118,12 @@
     // ---- Pagaments ----
     const llista = [
       ...(F.pagaments || []).map(g => ({ manual: true, id: g.id, data: g.data, txt: esc(g.concepte), imp: g.import, metode: g.metode, comp: g.comprovant, nota: g.nota, estat: g.estat, factura: g.factura, venc: g.venciment, enllac: g.enllac })),
-      ...(F.peticions || []).map(p => ({ manual: false, id: p.id, data: String(p.data).slice(0, 10), txt: descItems(p.items) + " · " + (p.periode === "anual" ? L("anual", "anual") : L("mensual", "mensual")), imp: p.import, metode: p.metode, comp: p.comprovant, estat: p.estat }))
+      ...(F.peticions || []).map(p => ({ manual: false, id: p.id, data: String(p.data).slice(0, 10), txt: descItems(p.items) + " · " + (p.periode === "anual" ? L("anual", "anual") : L("mensual", "mensual")), imp: p.import, pla: true, metode: p.metode, comp: p.comprovant, estat: p.estat }))
     ].sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const pr = proposta(F) || {};
     const hPag = `
       ${llista.length ? llista.map(x => `<div class="doc" style="display:block;padding:8px 0">
-          <div class="fila entre" style="gap:8px"><b>${dataCurta(String(x.data).slice(0, 10))} · ${eur(x.imp)}${iva}</b>
+          <div class="fila entre" style="gap:8px"><b>${dataCurta(String(x.data).slice(0, 10))} · ${eur(x.imp)}${x.pla ? ivaPla : ""}</b>
             ${!x.manual ? `<span class="xip blau">⌛ ${L("Pla triat, per activar", "Plan elegido, por activar")}</span>`
               : x.estat === "pendent" ? `<span class="xip blau">⌛ ${L("Pendent de pagar", "Pendiente de pago")}</span>`
               : x.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")}</span>`
@@ -138,7 +140,7 @@
         <p class="meta" style="margin:4px 0 8px">${pr.conc ? L("Ja surt omplert segons el pla que té contractat. Ho pots canviar abans de crear-lo.", "Ya sale rellenado según el plan que tiene contratado. Puedes cambiarlo antes de crearlo.") + " " : ""}${L("L'agència el veurà a «El meu compte» i el podrà pagar des de l'enllaç (targeta o Bizum), per transferència o, si l'enllaç no li va bé, per Bizum al teu número.", "La agencia lo verá en «Mi cuenta» y podrá pagarlo desde el enlace (tarjeta o Bizum), por transferencia o, si el enlace no le va bien, por Bizum a tu número.")}</p>
         <div class="camp"><label>${L("Concepte", "Concepto")}</label><input data-crconc maxlength="200" required value="${esc(pr.conc || "")}" placeholder="${L("Ex.: Quota de gener · Anonta Prèmium", "Ej.: Cuota de enero · Anonta Prémium")}"></div>
         <div class="graella">
-          <div class="camp"><label>${L("Import", "Importe")} (€${iva})</label><input data-crimp type="number" step="0.01" min="0.01" required value="${pr.imp || ""}"></div>
+          <div class="camp"><label>${L("Import a pagar (€, amb IVA)", "Importe a pagar (€, con IVA)")}</label><input data-crimp type="number" step="0.01" min="0.01" required value="${pr.imp || ""}"></div>
           <div class="camp"><label>${L("Data límit", "Fecha límite")}</label><input data-crvenc type="date" value="${esc(pr.venc || "")}"></div>
         </div>
         <div class="camp"><label>${L("Enllaç per pagar amb targeta o Bizum (opcional)", "Enlace para pagar con tarjeta o Bizum (opcional)")}</label><input data-crenl type="url" placeholder="https://…"></div>
@@ -150,7 +152,7 @@
         <form data-fpag style="margin-top:8px">
           <div class="graella">
             <div class="camp"><label>${L("Data", "Fecha")}</label><input data-pgdata type="date" value="${avui}" required></div>
-            <div class="camp"><label>${L("Import", "Importe")} (€${iva})</label><input data-pgimp type="number" step="0.01" min="0" required></div>
+            <div class="camp"><label>${L("Import (€, amb IVA)", "Importe (€, con IVA)")}</label><input data-pgimp type="number" step="0.01" min="0" required></div>
           </div>
           <div class="camp"><label>${L("Concepte", "Concepto")}</label><input data-pgconc maxlength="200" required placeholder="${L("Ex.: Anonta Prèmium, gener 2027", "Ej.: Anonta Prémium, enero 2027")}"></div>
           <div class="camp"><label>${L("Com ha pagat", "Cómo ha pagado")}</label><select data-pgmet>${METODES().map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
