@@ -35,7 +35,7 @@
     const iva = F.tarifa === "agent" ? " + IVA" : L(" IVA inclòs", " IVA incluido");
     const dada = (k, v) => `<div><dt>${k}</dt><dd>${esc(v || "—")}</dd></div>`;
     const llista = [
-      ...(F.pagaments || []).map(g => ({ manual: true, id: g.id, data: g.data, txt: esc(g.concepte), imp: g.import, metode: g.metode, comp: g.comprovant, nota: g.nota })),
+      ...(F.pagaments || []).map(g => ({ manual: true, id: g.id, data: g.data, txt: esc(g.concepte), imp: g.import, metode: g.metode, comp: g.comprovant, nota: g.nota, estat: g.estat, factura: g.factura })),
       ...(F.peticions || []).map(p => ({ manual: false, id: p.id, data: String(p.data).slice(0, 10), txt: descItems(p.items) + " · " + (p.periode === "anual" ? L("anual", "anual") : L("mensual", "mensual")), imp: p.import, metode: p.metode, comp: p.comprovant, estat: p.estat }))
     ].sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const avui = new Date().toISOString().slice(0, 10);
@@ -51,9 +51,14 @@
       <h3 style="margin:16px 0 6px">🧾 ${L("Pagaments", "Pagos")}</h3>
       ${llista.length ? llista.map(x => `<div class="doc" style="display:block;padding:8px 0">
           <div class="fila entre" style="gap:8px"><b>${dataCurta(String(x.data).slice(0, 10))} · ${eur(x.imp)}${iva}</b>
-            ${x.manual ? `<span class="xip verd">${L("Apuntat per tu", "Apuntado por ti")}</span>` : x.estat === "activat" ? `<span class="xip verd">✓ ${L("Des del panell, activat", "Desde el panel, activado")}</span>` : `<span class="xip blau">⌛ ${L("Des del panell, per activar", "Desde el panel, por activar")}</span>`}</div>
+            ${!x.manual ? `<span class="xip blau">⌛ ${L("Pla triat, per activar", "Plan elegido, por activar")}</span>`
+              : x.estat === "pendent" ? `<span class="xip blau">⌛ ${L("Pendent de pagar", "Pendiente de pago")}</span>`
+              : x.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")}</span>`
+              : `<span class="xip verd">✓ ${L("Cobrat", "Cobrado")}</span>`}</div>
           <div class="meta">${x.txt}${x.metode ? " · " + metodeTxt(x.metode) : ""}${x.nota ? `<br>${esc(x.nota)}` : ""}</div>
           <div class="fila" style="gap:6px;margin-top:4px">${x.comp ? `<button class="mini" type="button" data-vcomp="${esc(x.comp)}">📄 ${L("Justificant", "Justificante")}</button>` : ""}
+            ${x.manual && x.estat !== "confirmat" ? `<button class="mini" type="button" data-conf="${x.id}">✓ ${L("Confirmar el cobrament", "Confirmar el cobro")}</button>` : ""}
+            ${x.manual && x.estat === "confirmat" ? (x.factura ? `<button class="mini" type="button" data-vcomp="${esc(x.factura)}">🧾 ${L("Factura", "Factura")}</button>` : "") + `<button class="mini" type="button" data-fact="${x.id}">🧾 ${x.factura ? L("Canviar la factura", "Cambiar la factura") : L("Penjar la factura", "Subir la factura")}</button>` : ""}
             ${x.manual ? `<button class="mini perill" type="button" data-esb="${x.id}">${L("Esborrar", "Borrar")}</button>` : ""}</div>
         </div>`).join("") : `<p class="meta">${L("Encara no hi ha cap pagament.", "Todavía no hay ningún pago.")}</p>`}
 
@@ -72,6 +77,8 @@
         <div class="error" id="pgErr"></div>
       </form>`, m => {
       m.querySelectorAll("[data-vcomp]").forEach(b => b.onclick = () => veureComp(b.dataset.vcomp));
+      m.querySelectorAll("[data-conf]").forEach(b => b.onclick = async () => { tancarModal(); if(window.AN_FACTURA) await AN_FACTURA.confirmar(b.dataset.conf, ag, F.nom, () => obrir(ag)); });
+      m.querySelectorAll("[data-fact]").forEach(b => b.onclick = () => { tancarModal(); window.AN_FACTURA && AN_FACTURA.pujar(b.dataset.fact, ag, () => obrir(ag)); });
       m.querySelectorAll("[data-grat]").forEach(c => c.onchange = async () => {
         const apps = [...m.querySelectorAll("[data-grat]:checked")].map(x => x.dataset.grat);
         const { error } = await sb.rpc("ag_admin_gratuites", { p_ag: ag, p_apps: apps });
