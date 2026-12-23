@@ -111,6 +111,11 @@
       : enProva ? `<span class="xip ${dies >= 0 ? "blau" : "coral"}">${dies >= 0 ? L(`queden ${dies} dies`, `quedan ${dies} días`) : L("prova acabada", "prueba terminada")}</span>`
       : `<span class="xip verd">✓ ${L("Activa", "Activa")}</span>`;
     const unitat = { anonta: L("viatges", "viajes"), formularis: L("formularis", "formularios"), itineraris: L("itineraris", "itinerarios") }[k];
+    // Ja contractada (activa i fora de prova): només un resum; es canvia a la fitxa › «📦 Pla»
+    if(x.actiu && !enProva) return `<div class="doc" style="flex-wrap:wrap;align-items:center">
+      <div class="n" style="min-width:150px"><b>${NOM_APP()[k]}</b><span class="meta">${x.n || 0} ${unitat}</span></div>
+      ${estatTxt}${resumPla(a, k, x)}
+    </div>`;
     const opcions = Object.entries(est).map(([v, n]) => `<option value="${v}"${v === actual ? " selected" : ""}>${n}</option>`).join("")
       + (a.id === "rimu" ? "" : `<option value="cap"${actual === "cap" ? " selected" : ""}>${x.actiu ? L("Donar de baixa", "Dar de baja") : L("— No la té —", "— No la tiene —")}</option>`);
     return `<div class="doc" style="flex-wrap:wrap;align-items:center">
@@ -120,6 +125,18 @@
       ${enProva ? `<button class="mini" type="button" data-mes30="${esc(a.id)}" data-app="${k}" data-fins="${x.prova_fins}">+30 ${L("dies", "días")}</button>` : ""}
       ${x.actiu && !enProva ? filaPeriode(a, k, x) : ""}
     </div>`;
+  }
+
+  // Resum del pla contractat (sense desplegables): pla, mensual/anual, pròxim pagament i avisos
+  function resumPla(a, k, x){
+    if((a.gratuites || []).includes(k)) return `<span class="xip blau">🎁 ${L("Gratuïta", "Gratuita")}</span>`;
+    const anual = x.periode === "anual", dies = x.renova ? diesFins(x.renova) : null;
+    const pla = k === "anonta" ? (x.pla === "basic" ? L("Bàsic", "Básico") : L("Prèmium", "Prémium")) + " · " : "";
+    const quan = x.renova ? ` · ${anual ? L("renova el", "renueva el") : L("pròxim pagament", "próximo pago")} ${dataCurta(x.renova)}` : "";
+    const avisRen = x.renova == null ? "" : dies < 0 ? ` <span class="xip coral">⚠️ ${L("Venciment passat", "Vencimiento pasado")}</span>`
+      : dies <= 15 ? ` <span class="xip coral">⏳ ${L(`Queden ${dies} dies`, `Quedan ${dies} días`)}</span>` : "";
+    const demana = (a.demana_anual || []).includes(k) ? ` <span class="xip coral">📅 ${L("Vol passar a anual", "Quiere pasar a anual")}</span>` : "";
+    return `<span class="meta" style="flex-basis:100%;margin-top:2px">${pla}${anual ? L("Anual", "Anual") : L("Mensual", "Mensual")}${quan}${avisRen}${demana}</span>`;
   }
 
   // Mensual o anual, i quan li toca pagar o renovar
@@ -289,6 +306,7 @@
             </div>
             ${resumUs(a)}
             ${APPS_K.map(k => filaApp(a, k)).join("")}
+            ${APPS_K.some(k => (a[k] || {}).actiu && !enProvaApp(a, k)) ? `<p class="meta" style="margin:6px 0 0">${L("Per canviar el pla, si paga cada mes o l'any, la data o donar-la de baixa, ves a la pestanya «📦 Pla» d'aquí sota.", "Para cambiar el plan, si paga cada mes o el año, la fecha o darla de baja, ve a la pestaña «📦 Plan» de aquí abajo.")}</p>` : ""}
           </div>
         </details>`; }).join("") : `<p class="meta">${L("No n'hi ha cap.", "No hay ninguna.")}</p>`}`;
     $("pestAg").querySelectorAll("[data-pest]").forEach(b => b.onclick = () => { PEST = b.dataset.pest; CERCA = ""; if($("agCerca")) $("agCerca").value = ""; pintaAgs(); });
