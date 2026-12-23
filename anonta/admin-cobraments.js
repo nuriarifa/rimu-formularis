@@ -11,6 +11,10 @@
   const ivaDe = t => t === "agent" ? " + IVA" : L(" IVA inclòs", " IVA incluido");
   const metodeTxt = m => ({ targeta: L("targeta", "tarjeta"), transferencia: L("transferència", "transferencia"), bizum: "Bizum", efectiu: L("efectiu", "efectivo") }[m] || m || "");
 
+  // Dies des que es va enviar l'enllaç; a partir de DIES_AVIS surt en vermell
+  const DIES_AVIS = 2;
+  const diesDes = iso => Math.floor((new Date(new Date().toDateString()) - new Date(new Date(iso).toDateString())) / 86400000);
+
   function preu(x){
     if(!window.TARIFES) return 0;
     const T = TARIFES[x.tarifa === "agent" ? "agent" : "web"];
@@ -95,6 +99,7 @@
           <div class="fila entre" style="gap:8px"><b>${esc(p.nom)}</b>
             ${p.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")} (${metodeTxt(p.metode)})</span>` : `<span class="xip blau">⌛ ${L("Pendent de pagar", "Pendiente de pago")}</span>`}</div>
           <div class="meta">${esc(p.concepte)} · ${eur(p.import)}${ivaDe(p.tarifa)}</div>
+          ${p.estat === "pendent" ? (() => { const d = diesDes(p.created_at); return `<div style="margin-top:4px"><span class="xip ${d >= DIES_AVIS ? "coral" : "blau"}">📨 ${d <= 0 ? L("Enviat avui", "Enviado hoy") : d === 1 ? L("Enviat ahir", "Enviado ayer") : L(`Enviat fa ${d} dies`, `Enviado hace ${d} días`)}${d >= DIES_AVIS ? " · " + L("encara no ha pagat", "todavía no ha pagado") : ""}</span></div>`; })() : ""}
           <div class="fila" style="gap:6px;margin-top:6px">
             ${p.comprovant ? `<button class="boto sec petit" type="button" data-vcomp="${esc(p.comprovant)}">📄 ${L("Justificant", "Justificante")}</button>` : ""}
             <button class="boto petit" type="button" data-conf>✓ ${L("Confirmar el cobrament", "Confirmar el cobro")}</button>
