@@ -23,13 +23,9 @@
   const preuTxt = (n, mes) => A.tarifa === "agent"
     ? `${eur(n)}${mes ? "/mes" : ""} + IVA (${eur(n * 1.21)} ${L("amb IVA", "con IVA")})`
     : `${eur(n)}${mes ? "/mes" : ""}${L(" IVA inclòs", " IVA incluido")}`;
-  // si les altres dues apps ja les té (no en prova), triar aquesta ja vol dir tenir les tres
-  const packSegur = app => ["anonta", "formularis", "itineraris"].filter(k => k !== app).every(k => { const a = (A.apps || {})[k]; return a && a.actiu && !enProva(k); });
-  const dte = () => 1 - ((window.TARIFES && TARIFES.descomptePack) || 10) / 100;
   function total(items, periode){
-    const apps = (A.apps || {});
-    // descompte del pack si, amb el que tria, tindrà les tres apps
-    const tindra = ["anonta", "formularis", "itineraris"].every(k => items.some(x => x.app === k) || (apps[k] && apps[k].actiu && !enProva(k)));
+    // descompte del pack només si en aquesta tria escull les tres apps
+    const tindra = ["anonta", "formularis", "itineraris"].every(k => items.some(x => x.app === k));
     let t = items.reduce((s, x) => s + preuApp(x.app, x.pla), 0);
     if(tindra) t = t * (1 - ((window.TARIFES && TARIFES.descomptePack) || 10) / 100);
     return { mes: t, total: periode === "anual" ? t * ((window.TARIFES && TARIFES.mesosAny) || 10) : t, pack: tindra };
@@ -104,7 +100,7 @@
     const ant = {}; ((p && ["demanat", "enllac"].includes(p.estat)) ? p.items : []).forEach(x => ant[x.app] = x.pla);
     if(!apps.length) return avis(L("No tens cap app en prova.", "No tienes ninguna app en prueba."), true);
     const opc = (app, val, tit, desc, preu, def) => `<label class="check" style="margin:6px 0;align-items:flex-start"><input type="radio" name="pl_${app}" value="${val}"${def ? " checked" : ""}>
-      <span><b>${tit}</b>${preu != null ? ` · ${packSegur(app) && app !== "periode" ? `<s class="meta">${eur(preu)}</s> ` : ""}${preuTxt(packSegur(app) && app !== "periode" ? preu * dte() : preu, true)}` : ""}${desc ? `<br><span class="meta">${desc}</span>` : ""}</span></label>`;
+      <span><b>${tit}</b>${preu != null ? ` · ${preuTxt(preu, true)}` : ""}${desc ? `<br><span class="meta">${desc}</span>` : ""}</span></label>`;
     const blocs = apps.map(app => {
       const d = ant[app];
       if(app === "anonta") return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().anonta}</b>
@@ -122,7 +118,7 @@
     modal(`<h2>💳 ${L("Tria el teu pla", "Elige tu plan")}</h2>
       <p class="meta" style="margin-top:0">${L("Tria què vols mantenir quan s'acabi la prova. Després et farem arribar l'enllaç de pagament, o pots pagar per transferència.", "Elige qué quieres mantener cuando termine la prueba. Después te haremos llegar el enlace de pago, o puedes pagar por transferencia.")}</p>
       ${A.tarifa === "agent" ? `<p style="margin:0 0 6px"><span class="xip verd">⭐ ${L("Preu especial per a agents de Rimu Viatges", "Precio especial para agentes de Rimu Viatges")}</span></p>` : ""}
-      ${apps.length === 1 && packSegur(apps[0]) ? `<p class="meta" style="margin:0 0 6px">${L("Com que ja tens les altres dues apps, tens el 10 % de descompte del paquet.", "Como ya tienes las otras dos apps, tienes el 10 % de descuento del paquete.")}</p>` : ""}
+      ${apps.length === 3 ? `<p class="meta" style="margin:0 0 6px">${L("Si et quedes les tres apps, tens un 10 % de descompte.", "Si te quedas las tres apps, tienes un 10 % de descuento.")}</p>` : ""}
       <form id="fPla">${blocs}
         <div class="targeta" style="margin:10px 0;padding:12px 14px"><b>📅 ${L("Com vols pagar?", "¿Cómo quieres pagar?")}</b>
           ${opc("periode", "mensual", L("Cada mes", "Cada mes"), "", null, !p || p.periode !== "anual")}
