@@ -114,3 +114,9 @@ window.TARIFES = {
   const inici = () => { posa(); new MutationObserver(posa).observe(document.body, { childList: true, subtree: true }); };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", inici); else inici();
 })();
+
+// Web anonta.es: a la secció de preus, què inclou cada pla (taula comparativa)
+document.addEventListener("DOMContentLoaded", () => {
+  if(!document.getElementById("taulaPreus")) return;
+  const s = document.createElement("script"); s.src = "/compara-plans.js"; document.head.appendChild(s);
+});
