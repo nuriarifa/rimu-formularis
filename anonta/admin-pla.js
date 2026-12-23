@@ -231,6 +231,11 @@
           ${linia(L("Import", "Importe"), preuTxt(p.import))}${linia(L("Concepte", "Concepto"), concepte, concepte)}
           <div class="camp" style="margin-top:10px"><label for="plComp">${L("Puja el comprovant (PDF o foto)", "Sube el justificante (PDF o foto)")}</label><input id="plComp" type="file" accept="application/pdf,image/*"></div>
           <button class="boto ample" type="button" id="plTransfOk">✅ ${L("Ja he fet la transferència", "Ya he hecho la transferencia")}</button></div>` : ""}
+      ${b.bizum ? `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>📱 ${L("Per Bizum", "Por Bizum")}</b>
+          ${linia(L("Número", "Número"), String(b.bizum).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3"), b.bizum)}
+          ${linia(L("Import", "Importe"), preuTxt(p.import))}${linia(L("Concepte", "Concepto"), concepte, concepte)}
+          <div class="camp" style="margin-top:10px"><label for="plBizComp">${L("Captura del Bizum (opcional)", "Captura del Bizum (opcional)")}</label><input id="plBizComp" type="file" accept="application/pdf,image/*"></div>
+          <button class="boto ample" type="button" id="plBizOk">✅ ${L("Ja he fet el Bizum", "Ya he hecho el Bizum")}</button></div>` : ""}
       <div class="error" id="plErr"></div>
       <p style="text-align:center;margin:10px 0 0"><button class="boto sec" type="button" data-tanca>${L("Tanca", "Cerrar")}</button></p>`, m => {
       m.addEventListener("click", async e => {
@@ -240,7 +245,7 @@
       const fet = async (metode, comprovant) => {
         const { error } = await sb.rpc("ag_pla_pagat", { p_id: p.id, p_metode: metode, p_comprovant: comprovant || null });
         if(error){ m.querySelector("#plErr").textContent = errMsg(error); return false; }
-        avisaNuria(`Pla pagat: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email, "Com": metode === "targeta" ? "Targeta" : "Transferència",
+        avisaNuria(`Pla pagat: ${A.agencia.nom}`, { "Agència": A.agencia.nom, "Correu": A.email, "Com": metode === "targeta" ? "Targeta" : metode === "bizum" ? "Bizum" : "Transferència",
           "Import": preuTxt(p.import), "Comprovant": comprovant ? "Sí, el tens a la seva fitxa" : "—", "Què has de fer": "Comprova el cobrament i prem «Activar el pla»" });
         tancarModal();
         avis(L("Gràcies! Activarem el pla en breu.", "¡Gracias! Activaremos el plan en breve."));
@@ -249,6 +254,19 @@
         return true;
       };
       const bt = m.querySelector("#plTargOk"); if(bt) bt.onclick = async () => { bt.disabled = true; if(!await fet("targeta")) bt.disabled = false; };
+      const bbz = m.querySelector("#plBizOk");
+      if(bbz) bbz.onclick = async () => {
+        const fitxer = m.querySelector("#plBizComp").files[0];
+        if(fitxer && fitxer.size > 10 * 1024 * 1024){ m.querySelector("#plErr").textContent = L("El fitxer és massa gran (màxim 10 MB).", "El archivo es demasiado grande (máximo 10 MB)."); return; }
+        bbz.disabled = true;
+        let ruta = null;
+        if(fitxer){
+          ruta = `${A.agencia.id}/${Date.now()}-${AN.nomFitxerSegur ? AN.nomFitxerSegur(fitxer.name) : "bizum"}`;
+          const { error } = await sb.storage.from("comprovants").upload(ruta, fitxer, { contentType: fitxer.type || "application/octet-stream" });
+          if(error){ bbz.disabled = false; m.querySelector("#plErr").textContent = errMsg(error); return; }
+        }
+        if(!await fet("bizum", ruta)) bbz.disabled = false;
+      };
       const btr = m.querySelector("#plTransfOk");
       if(btr) btr.onclick = async () => {
         const fitxer = m.querySelector("#plComp").files[0];
@@ -271,7 +289,7 @@
     const { data } = await sb.rpc("ag_admin_peticions");
     const ll = data || [];
     if(!ll.length) return;
-    const estat = p => p.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")} (${p.metode === "targeta" ? L("targeta", "tarjeta") : L("transferència", "transferencia")})</span>`
+    const estat = p => p.estat === "pagat" ? `<span class="xip verd">✅ ${L("Diu que ha pagat", "Dice que ha pagado")} (${p.metode === "targeta" ? L("targeta", "tarjeta") : p.metode === "bizum" ? "Bizum" : L("transferència", "transferencia")})</span>`
       : p.estat === "enllac" ? `<span class="xip blau">💳 ${L("Enllaç enviat, pendent de pagar", "Enlace enviado, pendiente de pago")}</span>`
       : `<span class="xip coral">🔗 ${L("Falta l'enllaç de pagament", "Falta el enlace de pago")}</span>`;
     $("anualLlista").insertAdjacentHTML("afterbegin", `<div class="targeta" id="peticionsPla"><h2>💳 ${L("Volen contractar", "Quieren contratar")}</h2>
