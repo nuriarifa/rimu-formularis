@@ -2,10 +2,10 @@
 //  - Pàgines i fitxers de l'app: sempre la xarxa primer (dades al dia); sense connexió, l'última versió guardada.
 //  - En instal·lar-se, ja guarda tot el que cal per obrir l'app del client sense internet (també la llibreria de Supabase).
 //  - Els documents que el client guarda al mòbil són a una altra memòria («anonta-docs-v1») i no s'esborren en actualitzar.
-const CACHE = "anonta-v2", DOCS = "anonta-docs-v1";
+const CACHE = "anonta-v3", DOCS = "anonta-docs-v1";
 const APP = ["./", "index.html", "anonta.css", "../estil.css", "../config.js", "../logo.js", "comu.js", "serveis.js", "demo.js",
   "marca-fixa.js", "app.js", "app-sessio.js", "app-serveis.js", "app-docs-serveis.js", "app-plegar.js", "app-avui.js",
-  "app-pagaments.js", "xat.js", "app-missatges.js", "app-instal.js", "app-sense-connexio.js", "icona-anonta.svg", "logo-anonta.svg",
+  "app-pagaments.js", "xat.js", "app-missatges.js", "app-instal.js", "app-impagat.js", "app-sense-connexio.js", "app-activitat.js", "icona-anonta.svg", "logo-anonta.svg",
   "manifest.webmanifest"];
 const LLIBRERIA = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 self.addEventListener("install", e => {
