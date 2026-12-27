@@ -1,3 +1,11 @@
+// Llista de documents: al mòbil, els botons passen a sota del nom (perquè el nom es llegeixi sencer)
+if(!document.getElementById("estilDocFila")) document.head.insertAdjacentHTML("beforeend", `<style id="estilDocFila">
+  .docFila{flex-wrap:wrap;row-gap:8px}
+  .docFila .n{flex:1 1 200px;min-width:0}
+  .docFila .n b{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word}
+  .docFila .docAcc{display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap}
+  @media (max-width:640px){ .docFila .docAcc{flex-basis:100%;margin-left:34px} }
+</style>`);
 // Anonta · Panell: documents lligats als serveis del viatge
 // - A «Documents», en pujar o editar un document es poden triar els serveis als quals pertany
 // - A «Serveis», cada servei mostra els seus documents i se n'hi poden lligar o pujar de nous
@@ -66,14 +74,14 @@
       <div class="targeta">
         <h2>${L("Documents del viatge", "Documentos del viaje")}</h2>
         ${(docs || []).length ? docs.map(d => { const sv = serveisDe(d); return `
-          <div class="doc">
+          <div class="doc docFila">
             <span style="font-size:22px">${AN.CATEGORIA_DOC[d.categoria]?.ico || "📎"}</span>
             <div class="n"><b>${esc(d.nom)}</b><span class="meta">${lbl(AN.CATEGORIA_DOC[d.categoria])} · ${AN.mida(d.mida)}</span>
               ${sv.length ? `<span class="meta" style="display:block">🔗 ${sv.map(s => esc(nomServei(s))).join(" · ")}</span>` : ""}</div>
-            <label class="check" style="white-space:nowrap"><input type="checkbox" data-vis="${d.id}"${d.visible ? " checked" : ""}> ${L("Visible", "Visible")}</label>
+            <div class="docAcc"><label class="check" style="white-space:nowrap"><input type="checkbox" data-vis="${d.id}"${d.visible ? " checked" : ""}> ${L("Visible", "Visible")}</label>
             <button class="mini" type="button" data-obre="${esc(d.path)}">${L("Obre", "Abrir")}</button>
             <button class="mini" type="button" data-nom="${d.id}">✎</button>
-            <button class="mini perill" type="button" data-esb="${d.id}">✕</button>
+            <button class="mini perill" type="button" data-esb="${d.id}">✕</button></div>
           </div>`; }).join("") : `<p class="meta">${L("Encara no hi ha documents.", "Todavía no hay documentos.")}</p>`}
         <p class="ajuda">${L("Si treus «Visible», el document queda guardat però el client no el veu. Amb ✎ pots canviar-ne el nom, el tipus i els serveis.",
           "Si quitas «Visible», el documento queda guardado pero el cliente no lo ve. Con ✎ puedes cambiar el nombre, el tipo y los servicios.")}</p>
