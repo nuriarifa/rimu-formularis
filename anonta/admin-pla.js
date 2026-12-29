@@ -59,7 +59,8 @@
         [L("Itineraris il·limitats, opcionals, total i preu per persona", "Itinerarios ilimitados, opcionales, total y precio por persona"), si, si],
         [L("PDF i passar-los a viatge d'Anonta", "PDF y pasarlos a viaje de Anonta"), si, si],
         [L("Redactar amb IA", "Redactar con IA"), no, si],
-        [L("Alternatives perquè el client triï", "Alternativas para que el cliente elija"), no, si]
+        [L("Alternatives perquè el client triï", "Alternativas para que el cliente elija"), no, si],
+        [L("Preu net i benefici (només el veus tu)", "Precio neto y beneficio (solo lo ves tú)"), no, si]
       ]
     };
     const ll = (apps || ["anonta", "itineraris"]).filter(k => files[k]);
@@ -161,7 +162,7 @@
         ${opc(app, "", L("No el vull", "No lo quiero"), "", null, d === "")}</div>`;
       return `<div class="targeta" style="margin:10px 0;padding:12px 14px"><b>${NOMS().itineraris}</b>
         ${opc(app, "basic", L("Bàsic", "Básico"), L("Itineraris il·limitats, opcionals i PDF.", "Itinerarios ilimitados, opcionales y PDF."), preuApp("itineraris", "basic"), d === "basic")}
-        ${opc(app, "premium", L("Prèmium", "Prémium"), L("A més, redactar amb IA i alternatives perquè el client triï.", "Además, redactar con IA y alternativas para que el cliente elija."), preuApp("itineraris", "premium"), d === "premium" || !d)}
+        ${opc(app, "premium", L("Prèmium", "Prémium"), L("A més, redactar amb IA, alternatives perquè el client triï i el preu net amb el teu benefici (només el veus tu).", "Además, redactar con IA, alternativas para que el cliente elija y el precio neto con tu beneficio (solo lo ves tú)."), preuApp("itineraris", "premium"), d === "premium" || !d)}
         ${opc(app, "", L("No els vull", "No los quiero"), "", null, d === "")}</div>`;
     }).join("");
     modal(`<h2>${o.millora ? "⭐ " + L("Passar a Prèmium", "Pasar a Prémium") : o.reactivar ? "▶️ " + L("Reactivar el meu compte", "Reactivar mi cuenta") : "💳 " + L("Tria el teu pla", "Elige tu plan")}</h2>
