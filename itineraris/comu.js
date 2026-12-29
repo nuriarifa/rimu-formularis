@@ -30,7 +30,15 @@ window.IT = (function(){
     const r = regimTriat(s, seleccio);
     return r === s.extra.regim ? 0 : (Number(o[r]) || 0);
   }
-  const preuEf = (s, seleccio) => (Number(s.preu) || 0) + suplementRegim(s, seleccio);
+  // ---- Tarifa d'un hotel: el preu és el no reemborsable i extra.reemb = { preu, def: "si"|"no" } (el client tria) ----
+  const tarifaOpc = s => !!(s && s.tipus === "hotel" && s.extra && s.extra.reemb && s.extra.reemb.preu !== "" && s.extra.reemb.preu != null && !isNaN(Number(s.extra.reemb.preu)));
+  function esReemb(s, seleccio){
+    if(!tarifaOpc(s)) return false;
+    const t = (seleccio || {})["t:" + s.id];
+    return t && typeof t.reemb === "boolean" ? t.reemb : s.extra.reemb.def === "si";
+  }
+  const preuTarifa = (s, seleccio) => esReemb(s, seleccio) ? (Number(s.extra.reemb.preu) || 0) : (Number(s.preu) || 0);
+  const preuEf = (s, seleccio) => preuTarifa(s, seleccio) + suplementRegim(s, seleccio);
 
   // Preu d'un servei per a una persona
   function preuPersona(s, n, seleccio){
@@ -255,5 +263,5 @@ window.IT = (function(){
     });
   }
 
-  return { carregarLogo, TOT_VIATGE, REGIMS, ALLOTJAMENTS, TXT, nomServei, rutaVol, htmlExtra, INFO, AVISOS, valorInfo, llista, TIPUS, esc, text, num, euros, preuPersona, estatOpcional, importServei, totals, grup, triats, descartat, regimsOpc, regimTriat, suplementRegim, trams, darrer, minutsEscala, durada, dataDia, dataCurta, aplicarColors };
+  return { carregarLogo, TOT_VIATGE, REGIMS, ALLOTJAMENTS, TXT, nomServei, rutaVol, htmlExtra, INFO, AVISOS, valorInfo, llista, TIPUS, esc, text, num, euros, preuPersona, estatOpcional, importServei, totals, grup, triats, descartat, regimsOpc, regimTriat, suplementRegim, tarifaOpc, esReemb, trams, darrer, minutsEscala, durada, dataDia, dataCurta, aplicarColors };
 })();
