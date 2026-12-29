@@ -101,3 +101,11 @@
   .portada{max-height:200px}
   .dia-cap,.dia-num,.etiq{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* Preu net i benefici (només l'agència, pla prèmium) */
+.net-bloc{background:#F6F8FB;border:1px dashed var(--linia,#d9dee5);border-radius:10px;padding:10px 12px}
+.net-bloquejat{font-size:13px;color:var(--gris,#52606D)}
+.net-valor{font-weight:700;padding:10px 0;color:#1E7B4A}
+.net-valor.neg, .net-total .neg{color:#B42318}
+.net-total{margin-top:6px}
+.net-total b{color:#1E7B4A}
