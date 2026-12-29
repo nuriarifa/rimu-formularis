@@ -56,8 +56,8 @@
         banda.classList.remove("amagat");
         banda.style.background = "var(--coral-clar, #fdecea)";
         banda.innerHTML = `<b>⏸️ ${L("El teu compte està desactivat", "Tu cuenta está desactivada")}</b><br>
-          ${L(`Fins al <b>${dataCurta(fins)}</b> (queden ${dies} dies) pots entrar a mirar i descarregar-ho tot, però no crear res nou. Els teus clients continuen veient els seus viatges.`,
-              `Hasta el <b>${dataCurta(fins)}</b> (quedan ${dies} días) puedes entrar a mirar y descargarlo todo, pero no crear nada nuevo. Tus clientes siguen viendo sus viajes.`)}
+          ${L(`Fins al <b>${dataCurta(fins)}</b> (queden ${dies} dies) pots entrar a mirar i descarregar-ho tot, però no crear res nou. Els teus clients continuen veient els seus viatges.<br><b>Si el ${dataCurta(fins)} no has reactivat el compte, es tancarà.</b> Les teves dades es conserven i el pots reactivar quan vulguis.`,
+              `Hasta el <b>${dataCurta(fins)}</b> (quedan ${dies} días) puedes entrar a mirar y descargarlo todo, pero no crear nada nuevo. Tus clientes siguen viendo sus viajes.<br><b>Si el ${dataCurta(fins)} no has reactivado la cuenta, se cerrará.</b> Tus datos se conservan y la puedes reactivar cuando quieras.`)}
           <div id="reactBanda" style="margin-top:10px"></div>
           <div class="meta" style="margin-top:6px">${L("Dubtes? Escriu-nos a", "¿Dudas? Escríbenos a")} <a href="mailto:admin@rimuviatges.com">admin@rimuviatges.com</a>.</div>`;
         await posaReactivar($("reactBanda"), false);
